@@ -6,8 +6,8 @@
  * - PubSubClient (by Nick O'Leary)
  * - ArduinoJson (by Benoit Blanchon) v6
  *
- * ボタンA（正面ボタン）を押すと出庫データ (JSON) を degimono/checkout に Publish します。
- * degimono/alert を購読し、発注点以下の通知が来たら text をそのまま画面に表示します。
+ * ボタンA（正面ボタン）を押すと出庫データ (JSON) を TeamD/checkout に Publish します。
+ * TeamD/alert を購読し、発注点以下の通知が来たら text をそのまま画面に表示します。
  */
 
 #include <M5Unified.h>
@@ -22,8 +22,8 @@ const char* password    = "YOUR_WIFI_PASSWORD";
 // ラズパイのIPアドレスとMQTT設定
 const char* mqtt_server = "192.168.x.xxx"; // ラズパイのIPアドレス
 const int   mqtt_port   = 1883;
-const char* mqtt_topic  = "degimono/checkout";
-const char* alert_topic = "degimono/alert";   // 発注点以下の通知（Node-RED から届く）
+const char* mqtt_topic  = "TeamD/checkout";
+const char* alert_topic = "TeamD/alert";   // 発注点以下の通知（Node-RED から届く）
 
 WiFiClient espClient;
 PubSubClient client(espClient);
@@ -72,12 +72,12 @@ void reconnect() {
 }
 
 // 出庫データの送信
-void sendCheckout(const char* part_id, int quantity, const char* user_name, const char* department) {
+void sendCheckout(const char* part_id, int quantity, const char* emp_id, const char* dept_id) {
   StaticJsonDocument<200> doc;
   doc["part_id"]    = part_id;
   doc["quantity"]   = quantity;
-  doc["user_name"]  = user_name;   // 社員QRには社員名だけが入る。従業員はサーバー側で名前から引く
-  doc["department"] = department;
+  doc["emp_id"]     = emp_id;    // 社員QRには社員名だけが入る。従業員はサーバー側で名前から引く
+  doc["dept_id"]    = dept_id;   // 部署名
 
   char jsonBuffer[256];
   serializeJson(doc, jsonBuffer);
@@ -88,7 +88,7 @@ void sendCheckout(const char* part_id, int quantity, const char* user_name, cons
     M5.Lcd.setTextColor(GREEN);
     M5.Lcd.println("出庫を送信しました");
     M5.Lcd.setTextColor(WHITE);
-    M5.Lcd.printf("品番: %s\n数量: %d\n社員: %s\n", part_id, quantity, user_name);
+    M5.Lcd.printf("品番: %s\n数量: %d\n社員: %s\n", part_id, quantity, emp_id);
   } else {
     M5.Lcd.setTextColor(RED);
     M5.Lcd.println("送信に失敗しました");

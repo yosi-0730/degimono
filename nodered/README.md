@@ -39,11 +39,11 @@ API の一覧と受け取るもの・返すものは `自作用の方針.md` の
 | タブ | 内容 |
 |---|---|
 | 画面（完成品） | `http in` → `template`（HTML）→ `http response` |
-| 共通処理（完成品） | 「部品に状態を付ける」「履歴に残す」「履歴一覧を作る」。ほかのタブから link call で呼ぶ |
+| 共通処理（完成品） | 「部品に状態を付ける」「履歴に残す」「履歴一覧を作る」。ほかのタブから link call で呼ぶ。「履歴に残す」は足した1件を `/ws/events`（WebSocket）にも送る。入出庫管理画面の「最近の動き」と通知に使う |
 | データ準備（完成品） | 起動時にデータがなければデモデータを入れる。「デモデータに戻す」ボタン |
 | 参照API（完成品） | 従業員・保管場所・部品・発注一覧・履歴・CSV（GET） |
 | 登録API（完成品） | 部品登録・発注・入庫（POST） |
-| 出庫（完成品） | HTTP（`/api/checkout`）と MQTT（`degimono/checkout`）の出庫を同じ流れで処理し、返し先を分ける。発注点以下なら `degimono/alert`（MQTT）と `/ws/alert`（WebSocket、ダミー画面用）に通知を送る |
+| 出庫（完成品） | HTTP（`/api/checkout`）と MQTT（`TeamD/checkout`）の出庫を同じ流れで処理し、返し先を分ける。発注点以下なら `TeamD/alert`（MQTT）と `/ws/alert`（WebSocket、ダミー画面用）に通知を送る |
 
 ## ノードの分け方
 
@@ -56,8 +56,8 @@ API の一覧と受け取るもの・返すものは `自作用の方針.md` の
 
 | トピック | 向き | 中身 |
 |---|---|---|
-| `degimono/checkout` | M5 → Node-RED | 出庫。`{part_id, quantity, user_name（または employee_id）, department}` |
-| `degimono/status` | Node-RED → M5 | 出庫の結果 |
-| `degimono/alert` | Node-RED → M5 | 発注点以下の通知。`text` を M5 の画面にそのまま出す |
+| `TeamD/checkout` | M5 → Node-RED | 出庫。`{part_id, quantity, emp_id（社員名。社員IDでもよい）, dept_id（部署名）}` |
+| `TeamD/status` | Node-RED → M5 | 出庫の結果 |
+| `TeamD/alert` | Node-RED → M5 | 発注点以下の通知。`text` を M5 の画面にそのまま出す |
 
 ブローカーは `localhost:1883`（ラズパイの Docker の Mosquitto）。

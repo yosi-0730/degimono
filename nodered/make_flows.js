@@ -153,26 +153,37 @@ return msg;`),
 
   chain(z, 180, [comment("履歴に残す: msg.history（kind, part_id, quantity, employee_id, note, department, date）を履歴に足す",
     "作業者名と部署は従業員から引く。従業員がいなければ残さない。\n" +
-    "日時は今。date（YYYY-MM-DD）があれば、その日付に今の時刻を付ける。")]);
-  [ADD_HISTORY] = chain(z, 240, [
+    "日時は今。date（YYYY-MM-DD）があれば、その日付に今の時刻を付ける。\n" +
+    "足した1件は、2つ目の出口から WebSocket /ws/events に流す（入出庫管理画面の「最近の動き」と通知用）。\n" +
+    "画面から来た操作には X-Client-Id ヘッダーが付くので、client_id として一緒に送る（自分の操作には通知を出さないため）。")]);
+  const [, addHistory] = [ADD_HISTORY] = chain(z, 240, [
     { type: "link in", name: "履歴に残す", links: [] },
     fn("履歴に足す", `const db = msg.db;
 const h = msg.history;
 const e = db.employees.find(e => e.id === h.employee_id);
-if (!e) return msg;
+if (!e) return [msg, null];
 
 const d = new Date();
 const p = n => String(n).padStart(2, "0");
 const date = h.date || d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
 
-db.history.push({
+const row = {
     id: ++db.seq.history, ts: date + " " + p(d.getHours()) + ":" + p(d.getMinutes()),
     kind: h.kind, part_id: h.part_id, quantity: h.quantity,
     worker_id: e.id, worker_name: e.name, department: h.department || e.department, note: h.note || "",
-});
-return msg;`),
+};
+db.history.push(row);
+
+const part = db.parts.find(p => p.id === row.part_id);
+const event = { ...row, part_name: part ? part.name : null,
+    client_id: (msg.req && msg.req.headers["x-client-id"]) || "" };
+return [msg, { payload: event }];`, 2),
     ret(),
   ]);
+  const EVENTS_WS = nid();
+  nodes.push({ id: EVENTS_WS, type: "websocket-listener", path: "/ws/events", wholemsg: "false" });
+  const [eventsOut] = chain(z, 300, [{ type: "websocket out", name: "画面へ（最近の動き）", server: EVENTS_WS, client: "" }], 120 + 2 * X);
+  wire(addHistory, eventsOut, 1);
 
   chain(z, 320, [comment("履歴一覧を作る: 履歴を新しい順に並べ、品名を付けて msg.payload に入れる")]);
   [HISTORY_LIST] = chain(z, 380, [
@@ -221,12 +232,12 @@ const EMPLOYEES = [
 ];
 // (品番, 品名, 保管場所, 在庫, 発注点, 使用部署)
 const PARTS = [
-    ["AB-1234", "近接センサー", "A", 2, 2, "製造部、設備保全課"],
-    ["CD-2040", "リレー", "B", 1, 3, "製造部、開発部"],
-    ["EF-3050", "ヒューズ", "C", 0, 5, "設備保全課"],
-    ["GH-4060", "ベアリング", "D", 8, 3, "製造部、設備保全課"],
-    ["JK-5070", "エア継手", "E", 6, 4, "製造部"],
-    ["LM-6080", "押しボタン", "F", 4, 2, "開発部、品質管理部"],
+    ["AB-1234", "近接センサー", "A", 2, 2, "製造部、設備保全課", 3200],
+    ["CD-2040", "リレー", "B", 1, 3, "製造部、開発部", 850],
+    ["EF-3050", "ヒューズ", "C", 0, 5, "設備保全課", 120],
+    ["GH-4060", "ベアリング", "D", 8, 3, "製造部、設備保全課", 1500],
+    ["JK-5070", "エア継手", "E", 6, 4, "製造部", 680],
+    ["LM-6080", "押しボタン", "F", 4, 2, "開発部、品質管理部", 450],
 ];
 // 入荷待ちのデモ: (品番, 数量, 発注者ID, 発注日, 入荷予定日)
 const ORDERS = [
@@ -237,8 +248,8 @@ const ORDERS = [
 
 const db = {
     employees: EMPLOYEES.map(([id, name, kana, department]) => ({ id, name, kana, department })),
-    parts: PARTS.map(([id, name, location, stock, reorder_point, departments]) =>
-        ({ id, name, location, stock, reorder_point, departments })),
+    parts: PARTS.map(([id, name, location, stock, reorder_point, departments, unit_price]) =>
+        ({ id, name, location, stock, reorder_point, departments, unit_price })),
     orders: [],
     history: [],
     seq: { order: 0, history: 0 },
@@ -247,6 +258,7 @@ const db = {
 for (const [part_id, quantity, orderer_id, ordered_date, expected_date] of ORDERS) {
     db.orders.push({
         id: ++db.seq.order, part_id, quantity, orderer_id, ordered_date, expected_date,
+        unit_price: db.parts.find(p => p.id === part_id).unit_price,
         status: "入荷待ち", received_date: null, received_qty: null, receiver_id: null,
     });
     const e = db.employees.find(e => e.id === orderer_id);
@@ -325,7 +337,8 @@ for (const o of db.orders) {
     const p = db.parts.find(p => p.id === o.part_id);
     const e = db.employees.find(e => e.id === o.orderer_id);
     if (!p || !e) continue;  // 部品か発注者がなければ出さない
-    list.push({ ...o, part_name: p.name, location: p.location, stock: p.stock, orderer_name: e.name });
+    list.push({ ...o, part_name: p.name, location: p.location, stock: p.stock, orderer_name: e.name,
+        unit_price: o.unit_price != null ? o.unit_price : (p.unit_price != null ? p.unit_price : null) });
 }
 msg.payload = list.sort((a, b) => a.expected_date.localeCompare(b.expected_date) || a.id - b.id);
 return msg;`),
@@ -379,6 +392,7 @@ msg.part = {
     stock: Number(d.stock) || 0,
     reorder_point: Number(d.reorder_point) || 0,
     departments: d.departments || "",
+    unit_price: Number(d.unit_price) || 0,  // 円
 };
 msg.employee_id = d.employee_id;
 return msg;`),
@@ -388,7 +402,7 @@ return msg;`),
 return msg;`),
     change("履歴の値", [set("history", `{
   "kind": "登録", "part_id": part.id, "quantity": part.stock, "employee_id": employee_id,
-  "note": "新規部品登録（初期在庫 " & part.stock & "、発注点 " & part.reorder_point & "）"
+  "note": "新規部品登録（初期在庫 " & part.stock & "、発注点 " & part.reorder_point & "、単価 " & part.unit_price & "円）"
 }`, "jsonata")]),
     call("履歴に残す", ADD_HISTORY),
     saveDb(),
@@ -409,15 +423,20 @@ return msg;`),
   chain(z, 300, [httpIn("post", "/api/orders"), readDb(),
     fn("発注を足す", `const d = msg.payload;
 const db = msg.db;
+// 単価は発注のたびに入力する。発注にはその時の単価を残し、部品の単価も最新の値に更新する
+const unitPrice = Number(d.unit_price);
+const part = db.parts.find(p => p.id === d.part_id);
+if (part) part.unit_price = unitPrice;
 db.orders.push({
     id: ++db.seq.order, part_id: d.part_id, quantity: Number(d.quantity), orderer_id: d.employee_id,
     ordered_date: d.ordered_date, expected_date: d.expected_date,
+    unit_price: unitPrice,  // この発注の単価（円）
     status: "入荷待ち", received_date: null, received_qty: null, receiver_id: null,
 });
 return msg;`),
     change("履歴の値", [set("history", `{
   "kind": "発注", "part_id": payload.part_id, "quantity": $number(payload.quantity),
-  "employee_id": payload.employee_id, "note": "入荷予定日 " & payload.expected_date
+  "employee_id": payload.employee_id, "note": "単価 " & payload.unit_price & "円、入荷予定日 " & payload.expected_date
 }`, "jsonata")]),
     call("履歴に残す", ADD_HISTORY),
     saveDb(),
@@ -461,7 +480,7 @@ return msg;`),
 {
   const z = tab("出庫（完成品）", "M5StickC からの出庫。HTTP と MQTT のどちらから来ても同じ流れで処理し、最後に返し先を分ける。");
 
-  chain(z, 40, [comment("HTTP: POST /api/checkout（M5ダミー画面から）／ MQTT: degimono/checkout → degimono/status")]);
+  chain(z, 40, [comment("HTTP: POST /api/checkout（M5ダミー画面から）／ MQTT: TeamD/checkout → TeamD/status")]);
 
   const BROKER_ID = nid();
   nodes.push({
@@ -474,24 +493,23 @@ return msg;`),
 
   // 受け口（HTTP と MQTT）→ 出庫の値を読む
   const [h] = chain(z, 140, [httpIn("post", "/api/checkout")]);
-  const [m] = chain(z, 200, [{ type: "mqtt in", name: "", topic: "degimono/checkout", qos: "0", datatype: "json",
+  const [m] = chain(z, 200, [{ type: "mqtt in", name: "", topic: "TeamD/checkout", qos: "0", datatype: "json",
     broker: BROKER_ID, nl: false, rap: true, rh: 0, inputs: 0 }]);
   const [read, , , judge] = chain(z, 170, [
     fn("出庫の値を読む", `const d = msg.payload;
 msg.data = {
     part_id: String(d.part_id || "").trim(),
     quantity: Number(d.quantity) || 0,
-    employee_id: String(d.employee_id || "").trim(),
-    user_name: String(d.user_name || "").trim(),  // QR には社員名だけが入るので、名前でも探す
-    department: d.department || "",
+    emp_id: String(d.emp_id || "").trim(),  // 社員QRには社員名が入るので、中身は社員名（社員IDでもよい）
+    department: String(d.dept_id || "").trim(),  // 部署名
 };
 return msg;`),
     readDb(),
     fn("従業員と部品を探す", `const db = msg.db;
 const d = msg.data;
-// 社員IDがあれば社員IDで、なければ社員名で探す
-msg.employee = (d.employee_id ? db.employees.find(e => e.id === d.employee_id)
-    : db.employees.find(e => e.name === d.user_name)) || null;
+// emp_id を社員IDとして探し、なければ社員名として探す
+msg.employee = (d.emp_id && (db.employees.find(e => e.id === d.emp_id)
+    || db.employees.find(e => e.name === d.emp_id))) || null;
 msg.part = db.parts.find(p => p.id === d.part_id) || null;
 return msg;`),
     sw("出庫できる？", "part", [
@@ -540,15 +558,15 @@ return msg;`),
   const [where] = chain(z, 240, [sw("返し先は？", "res", [{ t: "nnull" }, otherwise])], 120 + 10 * X);
   const [resHttp] = chain(z, 220, [httpRes()], 120 + 11 * X);
   const [toMqtt, mqttOut] = chain(z, 280, [
-    change("MQTTの宛先", [set("topic", "degimono/status")]),
+    change("MQTTの宛先", [set("topic", "TeamD/status")]),
     { type: "mqtt out", name: "", topic: "", qos: "", retain: "", respTopic: "", contentType: "",
       userProps: "", correl: "", expiry: "", broker: BROKER_ID },
   ], 120 + 11 * X);
   for (const n of [ok[ok.length - 1], badInput, noEmployee, noPart, short]) n.wires = [[where.id]];
   where.wires = [[resHttp.id], [toMqtt.id]];
 
-  // 発注点以下になったら、M5 に表示する文を degimono/alert に送る（HTTP・MQTT どちらの出庫でも）
-  chain(z, 500, [comment("発注点以下の通知: 出庫後の在庫が発注点以下なら degimono/alert と WebSocket /ws/alert に表示用の文を送る",
+  // 発注点以下になったら、M5 に表示する文を TeamD/alert に送る（HTTP・MQTT どちらの出庫でも）
+  chain(z, 500, [comment("発注点以下の通知: 出庫後の在庫が発注点以下なら TeamD/alert と WebSocket /ws/alert に表示用の文を送る",
     "text を M5 の画面にそのまま出す（行は \\n で区切る）。\n" +
     "すでに入荷待ちの発注があるときは「発注してください」ではなく入荷予定日を出す。\n" +
     "WebSocket はブラウザの M5 ダミー画面（/m5-dummy）用。")], 120 + 5 * X);
@@ -574,7 +592,7 @@ msg.payload = {
     ].join("\\n"),
 };
 return msg;`),
-    change("宛先", [set("topic", "degimono/alert")]),
+    change("宛先", [set("topic", "TeamD/alert")]),
     { type: "mqtt out", name: "", topic: "", qos: "1", retain: "false", respTopic: "", contentType: "",
       userProps: "", correl: "", expiry: "", broker: BROKER_ID },
   ], 120 + 5 * X);
