@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>在庫管理システム</title>
 <style>
-  :root { --yellow:#ffff00; --pink:#ffc9b8; --blue:#0a97e8; --green:#4cc552; --orange:#f58a1f; --red:#e8400c; }
+  :root { --yellow:#ffff00; --pink:#ffc9b8; --blue:#0a97e8; --green:#4cc552; --orange:#f58a1f; --red:#e8400c;
+          /* ボタンの影に使う濃い色 */
+          --blue-d:#0770ad; --green-d:#2d9c33; --orange-d:#a85a0c; --red-d:#8f2406;
+          /* 状態の表示（押せない印と知らせ）の色 */
+          --need-bg:#ffe9e2; --need-fg:#b02e08; --wait-bg:#fff1de; --wait-fg:#8a4b00; --ok-bg:#e3f6e4; --ok-fg:#1f7a26;
+          --radius:8px; }
   * { box-sizing: border-box; }
   body { margin:0; padding:16px 16px 200px; background:#f4f4f4; font-family:"Meiryo","Hiragino Kaku Gothic ProN",sans-serif; color:#111; }
   .frame { background:var(--yellow); border:3px solid #000; padding:16px 20px 20px; max-width:1100px; margin:0 auto; }
@@ -13,25 +18,72 @@
   .head h1 { margin:0; font-size:30px; }
   .head .btns { display:flex; gap:8px; }
   button { font:inherit; cursor:pointer; }
-  .btn { background:#fff; border:1px solid #888; padding:8px 14px; font-weight:bold; }
-  .btn.blue { background:var(--blue); color:#fff; border-color:var(--blue); }
-  .btn.green { background:var(--green); border-color:#2d9c33; color:#000; font-size:18px; padding:10px 14px; }
-  .btn.red { background:var(--red); border-color:#b02e08; color:#fff; font-size:20px; padding:12px; width:100%; }
-  .btn.gray { background:#ddd; }
-  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  /* ボタンはすべて同じ形：角丸・下に影・マウスを乗せると明るく・押すと沈む。色だけで役割を分ける */
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; background:#fff; color:#111;
+         border:1px solid #999; border-radius:var(--radius); padding:8px 14px; font-weight:bold; text-decoration:none;
+         box-shadow:0 3px 0 #999; white-space:nowrap; }
+  .btn:hover { background:#eef6fd; }
+  .btn:active { transform:translateY(3px); box-shadow:none; }
+  .btn.blue  { background:var(--blue);  color:#fff; border-color:var(--blue-d);  box-shadow:0 3px 0 var(--blue-d); }
+  .btn.green { background:var(--green); color:#000; border-color:var(--green-d); box-shadow:0 3px 0 var(--green-d); font-size:18px; padding:10px 14px; }
+  .btn.red   { background:var(--red);   color:#fff; border-color:var(--red-d);   box-shadow:0 3px 0 var(--red-d); }
+  .btn.gray  { background:#e4e4e4; }
+  .btn.danger { color:var(--need-fg); border-color:var(--need-fg); box-shadow:0 3px 0 var(--need-fg); }
+  .btn.blue:hover, .btn.green:hover, .btn.red:hover, .btn.order.wait:hover { filter:brightness(1.08); }
+  .btn.gray:hover { background:#d8d8d8; } .btn.danger:hover { background:var(--need-bg); }
+  .btn.sm { font-size:15px; padding:5px 12px; box-shadow:0 2px 0 var(--green-d); }
+  .btn:not(.green).sm { box-shadow:0 2px 0 #999; }
+  .btn:disabled { opacity:.5; cursor:not-allowed; transform:none; box-shadow:none; filter:none; }
+  /* ボタンの中の件数 */
+  .btn .n { display:inline-block; min-width:18px; padding:0 7px; border-radius:999px; background:#fff; color:#111; font-size:12px; line-height:18px; }
+  .btn.blue .n.alert { background:var(--red); color:#fff; }
+  /* 部品情報の発注ボタン。色で発注の必要性を分ける（要発注＝赤、入荷待ち＝オレンジで入庫登録へ、発注不要＝白） */
+  .btn.order { width:100%; font-size:20px; padding:12px; box-shadow:0 4px 0 #999; }
+  .btn.order::after { content:'›'; }
+  .btn.order.need { background:var(--red); border-color:var(--red-d); color:#fff; box-shadow:0 4px 0 var(--red-d); }
+  .btn.order.ok   { border:2px solid var(--blue); color:var(--blue); box-shadow:0 4px 0 var(--blue-d); }
+  .btn.order.wait { background:var(--orange); border-color:var(--orange-d); color:#000; box-shadow:0 4px 0 var(--orange-d); }
   .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
-  .card { background:#fff; border:1px solid #bbb; padding:12px; }
+  .card { background:#fff; border:1px solid #bbb; border-radius:var(--radius); padding:12px; }
   .card.cream { background:#fffbd0; }
   .card.pink { background:var(--pink); }
   .card h2 { margin:0 0 8px; font-size:20px; }
   .row { display:flex; gap:8px; }
-  input, select { font:inherit; padding:8px; border:1px solid #999; background:#fff; width:100%; }
+  input, select { font:inherit; padding:8px; border:1px solid #999; border-radius:6px; background:#fff; width:100%; }
+  input:focus, select:focus { outline:2px solid var(--blue); outline-offset:-1px; }
   label { display:block; margin:10px 0 4px; font-weight:bold; }
-  .chips { margin-top:8px; display:flex; flex-wrap:wrap; gap:6px; }
-  .chip { background:#fff; border:1px solid #999; padding:4px 10px; border-radius:14px; font-size:13px; }
-  .chip.sel { background:#222; color:#fff; }
+  /* 部品検索の候補（入力した文字で絞り込む） */
+  /* 絞り込みのボタンとタブは同じ形。選んでいるものは青 */
+  .filters { display:flex; gap:5px; flex-wrap:nowrap; margin-top:10px; align-items:center; overflow-x:auto; padding-bottom:4px; }
+  .fbtn, .tab { background:#fff; color:#111; border:1px solid #999; border-radius:var(--radius); font-weight:bold; white-space:nowrap; box-shadow:0 2px 0 #999; }
+  .fbtn { padding:5px 8px; font-size:13px; flex:0 0 auto; }
+  .fbtn:hover, .tab:hover { background:#eef6fd; }
+  .fbtn:active, .tab:active { transform:translateY(2px); box-shadow:none; }
+  .fbtn.on, .tab.on { background:var(--blue); color:#fff; border-color:var(--blue-d); box-shadow:0 2px 0 var(--blue-d); }
+  .fbtn .n { display:inline-block; min-width:16px; margin-left:4px; padding:0 5px; border-radius:999px; background:#eee; color:#111; font-size:12px; }
+  .fbtn.on .n { background:#fff; }
+  .locchip { background:var(--blue); color:#fff; border:1px solid var(--blue-d); border-radius:999px; padding:5px 10px; font-size:13px; font-weight:bold; white-space:nowrap; flex:0 0 auto; }
+  .map div[data-loc] { cursor:pointer; position:relative; }
+  .map div[data-loc]:hover { outline:2px solid var(--blue); }
+  .map .pick { box-shadow: inset 0 0 0 4px var(--blue); }
+  .map .badge { position:absolute; top:3px; right:4px; font-size:11px; background:var(--need-bg); color:var(--need-fg); border:1px solid var(--need-fg); padding:0 5px; border-radius:999px; }
+  .results { margin-top:8px; max-height:260px; overflow-y:auto; border:1px solid #bbb; border-radius:var(--radius); background:#fff; }
+  .results .count { padding:4px 8px; font-size:12px; color:#555; background:#f4f4f4; border-bottom:1px solid #ddd; position:sticky; top:0; }
+  .result { display:flex; gap:8px; align-items:center; width:100%; text-align:left; background:#fff; border:0; border-bottom:1px solid #eee; padding:6px 8px; font:inherit; font-size:14px; cursor:pointer; }
+  .result:hover { background:#f0f6ff; }
+  .result.sel { background:var(--pink); box-shadow:inset 4px 0 0 var(--red); }
+  .result .rid { font-weight:bold; white-space:nowrap; }
+  .result .rname { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .result .rloc, .result .rstock { white-space:nowrap; font-size:13px; }
+  /* 状態の印（押せない）。部品検索の一覧と発注管理の表で同じ形 */
+  .rstate, .tag { display:inline-block; padding:1px 8px; border-radius:999px; font-weight:bold; font-size:12px; white-space:nowrap; }
+  .tag { font-size:14px; padding:2px 10px; }
+  .rstate::before, .tag::before { content:'● '; }
+  .rstate.need, .tag.need { background:var(--need-bg); color:var(--need-fg); }
+  .rstate.wait, .tag.wait { background:var(--wait-bg); color:var(--wait-fg); }
+  .tag.ok { background:var(--ok-bg); color:var(--ok-fg); }
   /* 工場配置図 */
-  .map { display:grid; gap:6px; grid-template-columns: 1.2fr 1fr 1fr 1.2fr; grid-template-rows: repeat(4, 54px);
+  .map { border-radius:var(--radius); display:grid; gap:6px; grid-template-columns: 1.2fr 1fr 1fr 1.2fr; grid-template-rows: repeat(4, 54px);
          grid-template-areas: "proc A B asm" "proc C D asm" "proc E F asm" "proc shelf shelf asm";
          border:6px solid #555; padding:8px; background:#fff; }
   .map div { background:#ddd; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:18px; }
@@ -41,22 +93,21 @@
   dl.info { margin:0; }
   dl.info div { display:flex; padding:3px 0; }
   dl.info dt { width:90px; font-weight:bold; } dl.info dd { margin:0; }
-  .banner { text-align:center; color:#fff; font-weight:bold; font-size:20px; padding:14px; margin-top:12px; border:1px solid #b02e08; }
-  .banner.wait { background:var(--orange); }
-  .banner.need { background:var(--red); }
+  /* 知らせ（押せない）。薄い背景・左の太線・⚠ で、ボタンと見分ける */
+  .banner { text-align:left; font-weight:bold; font-size:17px; padding:10px 12px; margin-top:12px; border-left:6px solid; border-radius:0 6px 6px 0; }
+  .banner::before { content:'⚠ '; }
+  .banner.wait { background:var(--wait-bg); border-color:var(--orange); color:var(--wait-fg); }
+  .banner.need { background:var(--need-bg); border-color:var(--red); color:var(--need-fg); }
   table { width:100%; border-collapse:collapse; background:#fff; }
   th, td { border:1px solid #ccc; padding:8px; text-align:center; }
   th { background:#eee; }
   tr.row-sel td { background:var(--pink); }
   tbody tr.clickable { cursor:pointer; }
-  .tag { display:inline-block; padding:3px 10px; font-weight:bold; border:1px solid; }
-  .tag.need { background:var(--orange); border-color:#c06c10; } .tag.ok { background:#6fdc74; border-color:#3a9c40; }
   .tabs { display:flex; gap:12px; margin-bottom:10px; }
-  .tab { flex:1; max-width:250px; text-align:center; padding:12px; font-size:20px; font-weight:bold; background:#fff; border:1px solid #888; }
-  .tab.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .tab { flex:1; max-width:250px; text-align:center; padding:12px; font-size:20px; }
   .legend { font-size:13px; margin:6px 0 8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .legend .box { width:28px; height:20px; background:var(--pink); border:1px solid #aaa; }
-  .recv-box { background:#d9f5d6; border:1px solid #2d9c33; padding:8px; font-weight:bold; }
+  .recv-box { background:var(--ok-bg); border:1px solid var(--green-d); border-radius:6px; padding:8px; font-weight:bold; }
   .toast { position:fixed; left:50%; bottom:200px; transform:translateX(-50%); background:#222; color:#fff; padding:12px 22px; border-radius:6px; z-index:9; }
   .toast.err { background:#b00020; }
   .muted { color:#555; font-size:13px; }
@@ -70,8 +121,8 @@
   .feed li { padding:2px 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .feed li.new { background:var(--pink); }
   .feed .kind { display:inline-block; width:3em; font-weight:bold; }
-  .notice { display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--blue); color:#fff; font-weight:bold; padding:6px 10px; margin-bottom:6px; }
-  .notice button { background:#fff; border:1px solid #fff; padding:2px 10px; font-weight:bold; }
+  .notice { display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--blue); color:#fff; font-weight:bold; padding:6px 10px; margin-bottom:6px; border-radius:6px; }
+  .notice button { background:#fff; border:1px solid #fff; border-radius:6px; padding:2px 10px; font-weight:bold; }
   @media (max-width: 820px) { .grid, .orderlayout { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -87,19 +138,29 @@
 
 <script>
 const S = {
-  view: 'main',              // main | orders | register
+  view: 'main',              // main | orders | admin
   locations: [],             // 保管場所の選択肢 (/api/locations)
   reg: { id:'', name:'', location:'', stock:'0', reorder:'0', price:'0', departments:'', dept:'', emp:'' },  // 部品登録フォーム
-  tab: 'unordered',          // unordered | waiting
+  tab: 'unordered',          // 発注管理のタブ: unordered | waiting | unpriced
+  adminTab: 'register',      // 管理のタブ: register | parts | employees
   part: null,                // 入出庫管理画面で表示中の部品
   results: [],               // 検索結果
   query: '',
   needCount: null,           //要発注件数
+  mainParts: [],             // 入出庫管理: 全部品（検索欄が空のときの候補）
+  filter: 'need',            // 入出庫管理: 候補の絞り込み（attention / need / wait / all）。普段は要発注だけ
+  mapLoc: null,              // 入出庫管理: 配置図で選んだ保管場所
   selectedPart: null,        // 発注管理: 選択中の部品(未発注)
   receivingOrder: null,      // 入庫登録中の発注
   receiver: null,            // 入庫担当者 {id,name} ― 入荷登録を終了するまで保持
   orderer: { dept: '', emp: '' },
   recvPick: { dept: '', emp: '' },
+  unpriced: [],              // 単価未確定の発注
+  pricer: { dept: '', emp: '' },     // あとから単価を入れる担当者
+  allParts: [], partFilter: '',      // 管理: 部品の一覧と絞り込み
+  editPart: null, editForm: null,    // 管理: 編集中の部品と入力中の値
+  adminPick: { dept: '', emp: '' },  // 管理: 部品を直す・消す担当者
+  editEmp: null,                     // 管理: 編集中の社員（isNew: true なら追加）
   deptList: [], employees: []
 };
 try { const r = sessionStorage.getItem('receiver'); if (r) S.receiver = JSON.parse(r); } catch (e) {}
@@ -110,6 +171,11 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + Strin
 
 // 単価・金額の表示（単価が未設定の古いデータは「未設定」）
 const yen = n => (n == null || n === '') ? '未設定' : Number(n).toLocaleString('ja-JP') + ' 円';
+// 発注ごとの単価（null は未確定。入庫のときか、発注管理の「単価未確定」であとから入れる）
+const yenOrder = n => n == null ? '未確定' : yen(n);
+// 部品は品番と保管場所の組み合わせで1件（同じ品番がほかの保管場所にもあることがある）
+const samePart = (a, b) => !!a && !!b && a.id === b.id && a.location === b.location;
+const partUrl = (id, loc) => '/api/parts/' + encodeURIComponent(id) + '?location=' + encodeURIComponent(loc);
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
@@ -148,15 +214,19 @@ function bindPicker(id, st) {
 }
 
 /* ---------- 入出庫管理画面 ---------- */
+// 保管場所を押すと、その場所の部品を候補に出す。右上の数字はその場所の要発注の件数
 function mapHtml(loc) {
-  const cell = k => `<div class="${loc === k ? 'hit' : ''}" style="grid-area:${k}">${k}</div>`;
+  const badge = k => { const n = S.mainParts.filter(p => p.location === k && p.state === '要発注').length;
+                       return n ? `<span class="badge">要発注${n}</span>` : ''; };
+  const cls = k => [loc === k ? 'hit' : '', S.mapLoc === k ? 'pick' : ''].join(' ');
+  const cell = k => `<div class="${cls(k)}" data-loc="${k}" style="grid-area:${k}">${k}${badge(k)}</div>`;
   return `<div class="map">
     <div class="proc">加工エリア</div>${['A','B','C','D','E','F'].map(cell).join('')}
-    <div class="shelf ${loc === '部品棚' ? 'hit' : ''}">部品棚</div><div class="asm">組立エリア</div></div>`;
+    <div class="shelf ${cls('部品棚')}" data-loc="部品棚">部品棚${badge('部品棚')}</div><div class="asm">組立エリア</div></div>`;
 }
 function infoHtml(p) {
   const w = p.waiting_order;
-  const status = w ? `発注済・入荷待ち（入荷予定 ${esc(w.expected_date)}）` : '未発注';
+  const status = w ? `発注済・入荷待ち（入荷予定 ${esc(w.expected_date || '未定')}）` : '未発注';
   const o = S.receivingOrder;
   return `<dl class="info">
     <div><dt>品名</dt><dd>${esc(p.name)}</dd></div>
@@ -173,41 +243,123 @@ function receivePanel() {
   const who = S.receiver
     ? `<div class="row" style="align-items:center"><div class="recv-box" style="flex:1">入庫担当者：${esc(S.receiver.name)}</div>
          <button class="btn" id="btn-endrecv">入荷登録を終了</button></div>`
-    : `<label>入庫担当者（初回のみ設定）</label>${empPicker('recv', S.recvPick)}
+    : `<label>入庫担当者（必須・初回のみ設定）</label>${empPicker('recv', S.recvPick)}
        <button class="btn blue" id="btn-setrecv" style="margin-top:8px">担当者を設定</button>`;
   return `<div class="card" style="margin-top:12px"><h2>入庫登録</h2>${who}
-    <label>実入荷日</label><input type="date" id="recv-date" value="${today()}">
-    <label>入荷数量</label><input type="number" min="1" id="recv-qty" value="${o.quantity}">
+    <label>実入荷日（必須）</label><input type="date" id="recv-date" value="${today()}">
+    <label>入荷数量（必須）</label><input type="number" min="1" id="recv-qty" value="${o.quantity}">
+    <label>単価</label>
+    <div class="unit"><input type="number" min="0" step="1" id="recv-price" value="${o.unit_price == null ? '' : o.unit_price}"><span>円</span></div>
+    <label style="font-weight:normal"><input type="checkbox" id="recv-unpriced" style="width:auto"> 単価未確定（あとで発注管理の「単価未確定」から入れる）</label>
     <div class="row" style="margin-top:12px">
       <button class="btn green" id="btn-confirm" style="flex:2" ${S.receiver ? '' : 'disabled'}>入庫登録を確定</button>
       <button class="btn gray" id="btn-back" style="flex:1">一覧へ戻る</button></div></div>`;
+}
+// 部品検索の候補。検索欄が空なら全部品から、入力があれば検索結果から出す。
+// 状態のボタンと配置図の保管場所で絞り込む
+const FILTERS = [
+  ['need',      '要発注',           p => p.state === '要発注'],
+  ['attention', '要発注・入荷待ち', p => p.state !== '発注不要'],
+  ['wait',      '入荷待ち',         p => p.state === '入荷待ち'],
+  ['all',       'すべて',           p => true],
+];
+function resultsHtml() {
+  const base = (S.query.trim() ? S.results : S.mainParts).filter(p => !S.mapLoc || p.location === S.mapLoc);
+  const btns = FILTERS.map(([k, label, f]) =>
+    `<button class="fbtn ${k} ${S.filter === k ? 'on' : ''}" data-filter="${k}">${label}<span class="n">${base.filter(f).length}</span></button>`).join('');
+  const loc = S.mapLoc ? `<button class="locchip" id="btn-clear-loc">保管場所 ${esc(S.mapLoc)} ✕</button>` : '';
+  // 要発注 → 入荷待ち → 発注不要 の順に並べる（同じ状態の中は品番順のまま）
+  const rank = { '要発注': 0, '入荷待ち': 1 };
+  const list = base.filter(FILTERS.find(f => f[0] === S.filter)[2])
+    .sort((a, b) => (rank[a.state] ?? 2) - (rank[b.state] ?? 2));
+  let body;
+  if (!list.length) {
+    body = `<p class="muted">${S.filter === 'need' && !S.query.trim() && !S.mapLoc ? '要発注の部品はありません。' : '該当する部品はありません。'}</p>`;
+  } else {
+    const rows = list.map(r => {
+      const st = r.state === '要発注' ? '<span class="rstate need">要発注</span>'
+               : r.state === '入荷待ち' ? '<span class="rstate wait">入荷待ち</span>' : '';
+      return `<button class="result ${samePart(S.part, r) ? 'sel' : ''}" data-id="${esc(r.id)}" data-loc="${esc(r.location)}">
+        <span class="rid">${esc(r.id)}</span><span class="rname">${esc(r.name)}</span>
+        <span class="rloc">${esc(r.location)}</span><span class="rstock">在庫 ${r.stock}</span>${st}</button>`;
+    }).join('');
+    body = `<div class="results">${rows}</div>`;
+  }
+  return `<div class="filters">${btns}${loc}</div>${body}`;
+}
+function bindResults() {
+  document.querySelectorAll('.result[data-id]').forEach(b => b.onclick = async () => {
+    S.part = await api(partUrl(b.dataset.id, b.dataset.loc)); S.receivingOrder = null; render(false);
+  });
+  document.querySelectorAll('.fbtn[data-filter]').forEach(b => b.onclick = () => { S.filter = b.dataset.filter; drawResults(); });
+  const cl = document.getElementById('btn-clear-loc');
+  if (cl) cl.onclick = () => { S.mapLoc = null; render(false); };  // 配置図の枠も消すので全体を描き直す
+}
+// 候補だけを描き直す（入力欄や入庫登録の入力を消さないため）
+function drawResults() {
+  const box = document.getElementById('results');
+  if (box) { box.innerHTML = resultsHtml(); bindResults(); }
+}
+// 検索欄が空になったら「要発注」、入力を始めたら「すべて」に切り替える
+function setQuery(q) {
+  if (!!q.trim() !== !!S.query.trim()) S.filter = q.trim() ? 'all' : 'need';
+  S.query = q;
+}
+// 全部品を読み直す（検索欄が空のときの候補、要発注の件数、配置図の数字に使う）
+async function loadMainParts() {
+  S.mainParts = await api('/api/parts?q=');
+  const needList = S.mainParts.filter(p => p.state ===  "要発注");
+  S.needCount = needList.length;
+}
+// 入力のたびに候補だけを書き換える（画面全体を描き直すと入力欄のカーソルが外れるため）
+let liveTimer = null, liveSeq = 0;
+function liveSearch(q) {
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(async () => {
+    const seq = ++liveSeq;
+    setQuery(q);
+    try {
+      const list = q.trim() ? await api('/api/parts?q=' + encodeURIComponent(q)) : [];
+      if (seq !== liveSeq) return;  // 後から打った文字の結果を優先する
+      S.results = list;
+    } catch (e) { return; }
+    drawResults();
+  }, 250);
 }
 function mainView() {
   const p = S.part;
   let right = `<div class="card pink"><h2>部品情報</h2><p class="muted">部品を検索してください。</p></div>`;
   if (p) {
+    // 発注ボタンはいつも出し、色で必要性を分ける。入荷待ちの部品は発注の代わりに入庫登録へ進むボタンにする
     let banner = '';
-    if (p.below_point && !S.receivingOrder) {
-      banner = p.waiting_order
-        ? `<div class="banner wait">在庫が発注点以下です<br>発注済・入荷待ち</div>`
-        : `<div style="margin-top:12px"><div class="banner need" style="margin:0 0 8px">在庫が発注点以下です（未発注）</div>
-             <button class="btn red" id="btn-order">発注登録</button></div>`;
+    if (!S.receivingOrder) {
+      let msg, btn;
+      if (p.waiting_order) {
+        msg = p.below_point ? `<div class="banner wait" style="margin:0 0 12px">在庫が発注点以下です（発注済・入荷待ち）</div>` : '';
+        btn = `<button class="btn order wait" id="btn-receive">入荷待ち・入庫登録</button>`;
+      } else if (p.below_point) {
+        msg = `<div class="banner need" style="margin:0 0 12px">在庫が発注点以下です（未発注）</div>`;
+        btn = `<button class="btn order need" id="btn-order">発注登録（要発注）</button>`;
+      } else {
+        msg = '';
+        btn = `<button class="btn order ok" id="btn-order">発注登録</button>`;
+      }
+      banner = `<div style="margin-top:12px">${msg}${btn}</div>`;
     }
     right = `<div class="card pink"><h2>部品情報</h2>${infoHtml(p)}</div>
              ${S.receivingOrder ? receivePanel() : banner}`;
   }
   const loc = p ? p.location : '';
-  const chips = S.results.map(r => `<button class="chip ${p && p.id === r.id ? 'sel' : ''}" data-id="${esc(r.id)}">${esc(r.id)} ${esc(r.name)}</button>`).join('');
   return `
   <div class="head"><h1>入出庫管理</h1>
-    <div class="btns"><a class="btn" href="/download/history.csv" style="text-decoration:none;color:#000">入出庫履歴.csv出力</a>
-      <button class="btn" id="btn-open-reg">部品登録</button>
-      <button class="btn" id="btn-open-orders">発注管理を開く${(S.needCount) ? `（要発注:${S.needCount}件）`:""}</button></div></div>
+    <div class="btns"><a class="btn" href="/download/history.csv">⤓ 入出庫履歴 CSV</a>
+      <button class="btn" id="btn-open-admin">⚙ 管理</button>
+      <button class="btn blue" id="btn-open-orders">発注管理${(S.needCount) ? `<span class="n alert">要発注 ${S.needCount}</span>`:""} ›</button></div></div>
   <div class="grid">
     <div>
       <div class="card cream"><h2>部品検索</h2>
         <div class="row"><input id="q" placeholder="品名・品番を入力" value="${esc(S.query)}"><button class="btn blue" id="btn-search" style="width:100px">検索</button></div>
-        <div class="chips">${chips || '<span class="muted">該当なし</span>'}</div></div>
+        <div id="results">${resultsHtml()}</div></div>
       <div class="card" style="margin-top:12px"><h2>工場配置図</h2>${mapHtml(loc)}
         <p class="muted">工場配置図は表示例です。実際の写真・配置図を固定表示します。</p></div>
     </div>
@@ -218,14 +370,27 @@ function bindMain() {
   const q = document.getElementById('q');
   const go = () => search(q.value);
   document.getElementById('btn-search').onclick = go;
-  q.onkeydown = e => { if (e.key === 'Enter') go(); };
+  q.onkeydown = e => { if (e.key === 'Enter') { clearTimeout(liveTimer); go(); } };
+  q.oninput = () => liveSearch(q.value);
   document.getElementById('btn-open-orders').onclick = () => openOrders('unordered');
-  document.getElementById('btn-open-reg').onclick = () => { S.view = 'register'; render(false); };
-  document.querySelectorAll('.chip[data-id]').forEach(b => b.onclick = async () => {
-    S.part = await api('/api/parts/' + encodeURIComponent(b.dataset.id)); S.receivingOrder = null; render(false);
+  document.getElementById('btn-open-admin').onclick = () => openAdmin('register');
+  bindResults();
+  document.querySelectorAll('.map [data-loc]').forEach(c => c.onclick = () => {
+    S.mapLoc = S.mapLoc === c.dataset.loc ? null : c.dataset.loc;  // もう一度押すと解除
+    if (S.mapLoc) S.filter = 'all';
+    render(false);
   });
   const bo = document.getElementById('btn-order');
-  if (bo) bo.onclick = () => openOrders('unordered', S.part.id);
+  if (bo) bo.onclick = () => openOrders('unordered', S.part);
+  // 入荷待ちの部品は、その発注の入庫登録を開く（発注管理の入荷待ちタブから開くのと同じ画面）
+  const br = document.getElementById('btn-receive');
+  if (br) br.onclick = async () => {
+    try {
+      const o = (await api('/api/orders/waiting')).find(x => x.id === S.part.waiting_order.id);
+      if (!o) return toast('入荷待ちの発注が見つかりません。画面を読み直してください', true);
+      S.receivingOrder = o; render(false);
+    } catch (e) { toast(e.message, true); }
+  };
   if (S.receivingOrder) bindReceive();
 }
 function bindReceive() {
@@ -240,91 +405,122 @@ function bindReceive() {
     };
   }
   document.getElementById('btn-back').onclick = () => { S.receivingOrder = null; openOrders('waiting'); };
+  // 「単価未確定」にチェックしたら単価の欄は使わない
+  const unpricedBox = document.getElementById('recv-unpriced'), priceBox = document.getElementById('recv-price');
+  unpricedBox.onchange = () => { priceBox.disabled = unpricedBox.checked; };
   document.getElementById('btn-confirm').onclick = async () => {
+    const date = document.getElementById('recv-date').value;
+    if (!date) return toast('実入荷日を入力してください', true);
+    const qty = document.getElementById('recv-qty').value.trim();
+    if (!/^\d+$/.test(qty) || Number(qty) < 1) return toast('入荷数量を1以上の整数で入力してください', true);
+    const price = priceBox.value.trim();
+    if (!unpricedBox.checked && !/^\d+$/.test(price))
+      return toast('単価を0以上の整数（円）で入れるか、「単価未確定」にチェックしてください', true);
+    // 発注数量と違うときは、打ち間違いでないか確かめる（足りない分は入荷待ちに残らない）
+    const ordered = S.receivingOrder.quantity, diff = Number(qty) - ordered;
+    if (diff !== 0 && !confirm(`発注 ${ordered}個に対し ${qty}個（${Math.abs(diff)}個${diff < 0 ? '不足' : '超過'}）です。\nこの数で入庫登録しますか？`)) return;
     try {
       const r = await post('/api/checkin', {
         order_id: S.receivingOrder.id, employee_id: S.receiver.id,
-        received_date: document.getElementById('recv-date').value,
-        quantity: Number(document.getElementById('recv-qty').value) });
+        received_date: date,
+        quantity: Number(qty),
+        unit_price: unpricedBox.checked ? null : Number(price) });
       toast(r.message + '（在庫 ' + r.stock + '）');
       S.receivingOrder = null; S.part = null; await openOrders('waiting');
     } catch (e) { toast(e.message, true); }
   };
 }
 async function search(q) {
-  S.query = q;
-  S.results = await api('/api/parts?q=' + encodeURIComponent(q));
+  setQuery(q); liveSeq++;
+  S.results = q.trim() ? await api('/api/parts?q=' + encodeURIComponent(q)) : [];
   S.receivingOrder = null;
   S.part = S.results.length === 1 ? S.results[0] : null;
   render(false);
 }
 
 /* ---------- 発注管理一覧 ---------- */
-async function openOrders(tab, partId) {
+// part を渡すと、未発注タブでその部品を選んだ状態で開く
+async function openOrders(tab, part) {
   S.view = 'orders'; S.tab = tab;
   S.selectedPart = null;
   if (tab === 'unordered') {
     S.unordered = await api('/api/orders/unordered');
-    if (partId) S.selectedPart = S.unordered.find(p => p.id === partId) || null;
-  } else {
+    if (part) S.selectedPart = S.unordered.find(p => samePart(p, part)) || null;
+  } else if (tab === 'waiting') {
     S.waiting = await api('/api/orders/waiting');
   }
+  S.unpriced = await api('/api/orders/unpriced');  // 件数をタブに出すので毎回読む
   render(false);
+}
+// 入出庫管理画面へ戻る（部品の表示と検索結果を読み直す。消された部品は表示をやめる）
+async function backToMain() {
+  try { if (S.part) S.part = await api(partUrl(S.part.id, S.part.location)); } catch (e) { S.part = null; S.receivingOrder = null; }
+  try { S.results = S.query.trim() ? await api('/api/parts?q=' + encodeURIComponent(S.query)) : []; } catch (e) {}
+  try { await loadMainParts(); } catch (e) {}
+  S.view = 'main'; render(false);
 }
 function ordersView() {
   const tabs = `<div class="tabs">
     <button class="tab ${S.tab === 'unordered' ? 'on' : ''}" data-tab="unordered">未発注</button>
-    <button class="tab ${S.tab === 'waiting' ? 'on' : ''}" data-tab="waiting">入荷待ち</button></div>`;
+    <button class="tab ${S.tab === 'waiting' ? 'on' : ''}" data-tab="waiting">入荷待ち</button>
+    <button class="tab ${S.tab === 'unpriced' ? 'on' : ''}" data-tab="unpriced">単価未確定${S.unpriced.length ? `（${S.unpriced.length}件）` : ''}</button></div>`;
   let body = '';
   if (S.tab === 'unordered') {
     const sp = S.selectedPart;
     const rows = (S.unordered || []).map(p => `
-      <tr class="clickable ${sp && sp.id === p.id ? 'row-sel' : ''}" data-id="${esc(p.id)}">
-        <td>${esc(p.id)}</td><td>${esc(p.name)}</td><td>${p.stock}</td><td>${p.reorder_point}</td><td>${yen(p.unit_price)}</td>
+      <tr class="clickable ${samePart(sp, p) ? 'row-sel' : ''}" data-id="${esc(p.id)}" data-loc="${esc(p.location)}">
+        <td>${esc(p.id)}</td><td>${esc(p.name)}</td><td>${esc(p.location)}</td><td>${p.stock}</td><td>${p.reorder_point}</td><td>${yen(p.unit_price)}</td>
         <td><span class="tag ${p.below_point ? 'need' : 'ok'}">${p.below_point ? '要発注' : '発注不要'}</span></td></tr>`).join('');
     const form = sp ? `
-      <div class="card" style="background:var(--pink)"><h2>発注結果の登録</h2>
-        <div class="card cream" style="font-size:18px">${esc(sp.id)}　${esc(sp.name)}</div>
-        <label>発注担当者</label>${empPicker('ord', S.orderer)}
-        <label>発注数量</label><input type="number" min="1" id="ord-qty" placeholder="例: 10">
-        <label>今回の単価（必須）</label>
+      <div class="card pink"><h2>発注結果の登録</h2>
+        <div class="card cream" style="font-size:18px">${esc(sp.id)}　${esc(sp.name)}　保管場所 ${esc(sp.location)}</div>
+        <label>発注担当者（必須）</label>${empPicker('ord', S.orderer)}
+        <label>発注数量（必須）</label><input type="number" min="1" id="ord-qty" placeholder="例: 10">
+        <label>今回の単価（任意）</label>
         <div class="unit"><input type="number" min="0" step="1" id="ord-price" value="${sp.unit_price == null ? '' : sp.unit_price}"><span>円</span></div>
-        <p class="muted" style="margin:4px 0 0">最新単価（${yen(sp.unit_price)}）が入っています。今回の値段に直してください。</p>
+        <p class="muted" style="margin:4px 0 0">最新単価（${yen(sp.unit_price)}）が入っています。今回の値段に直してください。まだ決まっていなければ空欄にすると「単価未確定」になり、入庫のときか「単価未確定」タブで入れられます。</p>
         <label>金額（単価 × 発注数量）</label><div class="card cream" id="ord-amount" style="font-size:18px;font-weight:bold">―</div>
-        <label>発注日</label><input type="date" id="ord-date" value="${today()}">
-        <label>入荷予定日</label><input type="date" id="ord-exp">
+        <label>発注日（必須）</label><input type="date" id="ord-date" value="${today()}">
+        <label>入荷予定日（任意）</label><input type="date" id="ord-exp">
         <button class="btn green" id="btn-save" style="width:100%;margin-top:14px">発注結果を保存</button>
         <p class="muted" style="text-align:center">保存すると「入荷待ち」へ移動</p></div>`
-      : `<div class="card" style="background:var(--pink)"><h2>発注結果の登録</h2><p class="muted">左の一覧から部品を選択してください。</p></div>`;
+      : `<div class="card pink"><h2>発注結果の登録</h2><p class="muted">左の一覧から部品を選択してください。</p></div>`;
     body = `<div class="orderlayout"><div>
         <div class="legend"><span class="box"></span>選択中 <span class="tag need">要発注</span> <span class="tag ok">発注不要</span>
           <span>要発注：在庫 ≦ 発注点 ／ 発注不要：在庫 ＞ 発注点</span></div>
-        <table><thead><tr><th>品番</th><th>品名</th><th>在庫</th><th>発注点</th><th>最新単価</th><th>状態</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <table><thead><tr><th>品番</th><th>品名</th><th>保管場所</th><th>在庫</th><th>発注点</th><th>最新単価</th><th>状態</th></tr></thead><tbody>${rows}</tbody></table></div>
         <div>${form}</div></div>`;
-  } else {
+  } else if (S.tab === 'waiting') {
     const rows = (S.waiting || []).map(o => `
-      <tr><td>${esc(o.part_id)}</td><td>${esc(o.part_name)}</td><td>${o.quantity}</td>
-        <td>${yen(o.unit_price)}</td><td>${o.unit_price == null ? '―' : yen(o.unit_price * o.quantity)}</td><td>${esc(o.orderer_name)}</td>
-        <td>${esc(o.ordered_date)}</td><td>${esc(o.expected_date)}</td>
-        <td><button class="btn green" style="font-size:15px;padding:6px 12px" data-oid="${o.id}">入庫登録</button></td></tr>`).join('');
+      <tr><td>${esc(o.part_id)}</td><td>${esc(o.part_name)}</td><td>${esc(o.location)}</td><td>${o.quantity}</td>
+        <td>${yenOrder(o.unit_price)}</td><td>${o.unit_price == null ? '―' : yen(o.unit_price * o.quantity)}</td><td>${esc(o.orderer_name)}</td>
+        <td>${esc(o.ordered_date)}</td><td>${esc(o.expected_date || '未定')}</td>
+        <td><button class="btn green sm" data-oid="${o.id}">入庫登録</button></td></tr>`).join('');
     const who = S.receiver ? `<p class="recv-box" style="display:inline-block">入庫担当者：${esc(S.receiver.name)}
-        <button class="btn" id="btn-endrecv2" style="margin-left:8px;padding:3px 10px">入荷登録を終了</button></p>` : '';
-    body = `${who}<table><thead><tr><th>品番</th><th>品名</th><th>発注数量</th><th>単価</th><th>金額</th><th>発注担当者</th><th>発注日</th><th>入荷予定日</th><th>操作</th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="9" class="muted">入荷待ちの発注はありません</td></tr>'}</tbody></table>`;
+        <button class="btn sm" id="btn-endrecv2" style="margin-left:8px">入荷登録を終了</button></p>` : '';
+    body = `${who}<table><thead><tr><th>品番</th><th>品名</th><th>保管場所</th><th>発注数量</th><th>単価</th><th>金額</th><th>発注担当者</th><th>発注日</th><th>入荷予定日</th><th>操作</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="10" class="muted">入荷待ちの発注はありません</td></tr>'}</tbody></table>`;
+  } else {
+    // 単価未確定: 入荷待ち・入荷済のうち単価が決まっていない発注。行ごとに単価を入れて保存する
+    const rows = S.unpriced.map(o => `
+      <tr><td>${o.id}</td><td>${esc(o.part_id)}</td><td>${esc(o.part_name)}</td><td>${esc(o.location)}</td><td>${esc(o.status)}</td>
+        <td>${o.status === '入荷済' ? o.received_qty : o.quantity}</td><td>${esc(o.ordered_date)}</td><td>${esc(o.received_date || '―')}</td>
+        <td><div class="unit"><input type="number" min="0" step="1" id="price-${o.id}" style="width:110px"><span>円</span></div></td>
+        <td><button class="btn green sm" data-price="${o.id}">保存</button></td></tr>`).join('');
+    body = `<div class="card" style="margin-bottom:10px;max-width:420px"><label style="margin-top:0">入力担当者（必須）</label>${empPicker('price', S.pricer)}</div>
+      <p class="muted">発注のときにも入庫のときにも単価が決まらなかった発注です。単価を入れて「保存」すると一覧から消え、部品の最新単価も新しくなります。数量は、入荷済なら入荷数です。</p>
+      <table><thead><tr><th>発注ID</th><th>品番</th><th>品名</th><th>保管場所</th><th>状態</th><th>数量</th><th>発注日</th><th>実入荷日</th><th>単価</th><th>操作</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="10" class="muted">単価が未確定の発注はありません</td></tr>'}</tbody></table>`;
   }
   return `<div class="head"><h1>発注管理一覧</h1>
-    <button class="btn" id="btn-back-main">入出庫管理画面へ戻る</button></div>${tabs}${body}`;
+    <button class="btn" id="btn-back-main">‹ 入出庫管理へ戻る</button></div>${tabs}${body}`;
 }
 function bindOrders() {
-  document.getElementById('btn-back-main').onclick = async () => {
-    try { if (S.part) S.part = await api('/api/parts/' + encodeURIComponent(S.part.id)); } catch (e) {}
-    try { S.results = await api('/api/parts?q=' + encodeURIComponent(S.query)); } catch (e) {}
-    S.view = 'main'; render(false);
-  };
+  document.getElementById('btn-back-main').onclick = backToMain;
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => openOrders(b.dataset.tab));
   if (S.tab === 'unordered') {
     document.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => {
-      S.selectedPart = S.unordered.find(p => p.id === tr.dataset.id); render(false);
+      S.selectedPart = S.unordered.find(p => p.id === tr.dataset.id && p.location === tr.dataset.loc); render(false);
     });
     if (S.selectedPart) {
       bindPicker('ord', S.orderer);
@@ -336,40 +532,78 @@ function bindOrders() {
       };
       document.getElementById('ord-qty').oninput = showAmount;
       document.getElementById('ord-price').oninput = showAmount;
+      // 必須は発注担当者・発注数量・発注日。単価と入荷予定日は空でもよい
       document.getElementById('btn-save').onclick = async () => {
+        const qty = document.getElementById('ord-qty').value.trim();
         const price = document.getElementById('ord-price').value.trim();
-        if (!/^\d+$/.test(price)) return toast('今回の単価を0以上の整数（円）で入力してください', true);
+        const date = document.getElementById('ord-date').value;
+        if (!S.orderer.emp) return toast('発注担当者を選んでください', true);
+        if (!/^\d+$/.test(qty) || Number(qty) < 1) return toast('発注数量を1以上の整数で入力してください', true);
+        if (!date) return toast('発注日を入力してください', true);
+        if (price !== '' && !/^\d+$/.test(price)) return toast('単価は0以上の整数（円）で入力してください（未確定なら空欄）', true);
         try {
           const r = await post('/api/orders', {
-            part_id: S.selectedPart.id, employee_id: S.orderer.emp,
-            quantity: Number(document.getElementById('ord-qty').value),
-            unit_price: Number(price),
-            ordered_date: document.getElementById('ord-date').value,
+            part_id: S.selectedPart.id, location: S.selectedPart.location, employee_id: S.orderer.emp,
+            quantity: Number(qty),
+            unit_price: price === '' ? null : Number(price),
+            ordered_date: date,
             expected_date: document.getElementById('ord-exp').value });
           toast(r.message); await openOrders('waiting');
         } catch (e) { toast(e.message, true); }
       };
     }
-  } else {
+  } else if (S.tab === 'waiting') {
     document.querySelectorAll('button[data-oid]').forEach(b => b.onclick = async () => {
       const o = S.waiting.find(x => String(x.id) === b.dataset.oid);
-      S.part = await api('/api/parts/' + encodeURIComponent(o.part_id));
+      S.part = await api(partUrl(o.part_id, o.location));
       S.receivingOrder = o; S.results = [S.part]; S.query = o.part_id;
       S.view = 'main'; render(false);
     });
     const e2 = document.getElementById('btn-endrecv2');
     if (e2) e2.onclick = () => { setReceiver(null); toast('入荷登録を終了しました'); render(false); };
+  } else {
+    bindPicker('price', S.pricer);
+    document.querySelectorAll('button[data-price]').forEach(b => b.onclick = async () => {
+      const price = document.getElementById('price-' + b.dataset.price).value.trim();
+      if (!S.pricer.emp) return toast('入力担当者を選んでください', true);
+      if (!/^\d+$/.test(price)) return toast('単価を0以上の整数（円）で入力してください', true);
+      try {
+        const r = await post('/api/orders/price', { order_id: Number(b.dataset.price), unit_price: Number(price), employee_id: S.pricer.emp });
+        toast(r.message); await openOrders('unpriced');
+      } catch (e) { toast(e.message, true); }
+    });
   }
 }
 
-/* ---------- 部品登録 ---------- */
-function registerView() {
+/* ---------- 管理（部品登録・部品の編集と削除・社員） ---------- */
+function adminView() {
+  const tabs = `<div class="tabs">${[['register', '部品登録'], ['parts', '部品の編集・削除'], ['employees', '社員']].map(([k, label]) =>
+    `<button class="tab ${S.adminTab === k ? 'on' : ''}" data-admin="${k}">${label}</button>`).join('')}</div>`;
+  const body = { register: registerBody, parts: partsBody, employees: employeesBody }[S.adminTab]();
+  return `<div class="head"><h1>管理</h1>
+    <button class="btn" id="btn-back-main">‹ 入出庫管理へ戻る</button></div>${tabs}${body}`;
+}
+function bindAdmin() {
+  document.getElementById('btn-back-main').onclick = backToMain;
+  document.querySelectorAll('.tab[data-admin]').forEach(b => b.onclick = () => openAdmin(b.dataset.admin));
+  ({ register: bindRegister, parts: bindParts, employees: bindEmployees })[S.adminTab]();
+}
+async function openAdmin(tab) {
+  S.view = 'admin'; S.adminTab = tab;
+  S.editPart = null; S.editEmp = null;
+  try {
+    if (tab === 'parts') S.allParts = await api('/api/parts?q=');
+    if (tab === 'employees') S.employees = (await api('/api/employees')).employees;
+  } catch (e) { toast(e.message, true); }
+  render(false);
+}
+
+// 部品登録
+function registerBody() {
   const r = S.reg;
   const field = (key, label, attrs) =>
     `<label>${label}</label><input id="reg-${key}" value="${esc(r[key])}" ${attrs || ''}>`;
   return `
-  <div class="head"><h1>部品登録</h1>
-    <button class="btn" id="btn-back-main">入出庫管理画面へ戻る</button></div>
   <div class="grid">
     <div class="card cream"><h2>新しい部品の情報</h2>
       ${field('id', '品番（必須）', 'maxlength="40" placeholder="例: AB-1234" autocomplete="off"')}
@@ -382,27 +616,31 @@ function registerView() {
         <div style="flex:1">${field('reorder', '発注点', 'type="number" min="0" step="1"')}</div>
         <div style="flex:1"><label>単価（必須）</label>
           <div class="unit"><input id="reg-price" value="${esc(r.price)}" type="number" min="0" step="1"><span>円</span></div></div></div>
-        <label>金額（単価 × 発注数量）</label><div class="card cream" id="reg-amount" style="font-size:18px;font-weight:bold">―</div>
+        <label>金額（単価 × 初期在庫）</label><div class="card cream" id="reg-amount" style="font-size:18px;font-weight:bold">―</div>
       ${field('departments', '使用部署（任意）', 'placeholder="例: 製造部、設備保全課"')}
       <label>登録担当者（必須）</label>${empPicker('reg', r)}
       <div class="row" style="margin-top:14px">
         <button class="btn green" id="btn-reg" style="flex:2">登録する</button>
         <button class="btn blue" id="btn-reg-more" style="flex:2">登録して続けて入力</button></div>
-      <p class="muted">品番は重複できません。空白と / \\ ? # % は使えません。</p></div>
+      <p class="muted">同じ品番でも、保管場所が違えば登録できます（品番と保管場所の組み合わせは重複できません。品名は同じ品番どうしでそろえます）。品番に空白と / \\ ? # % , は使えません。</p></div>
     <div class="card"><h2>保管場所（工場配置図）</h2>${mapHtml(r.location)}
       <p class="muted">選んだ保管場所が赤く表示されます。</p></div>
   </div>`;
 }
 function bindRegister() {
   const r = S.reg;
-  // 入力途中の値を保持（担当者プルダウン変更などで再描画しても消えないように）
+  const showAmount = () => {
+    const q = Number(document.getElementById('reg-stock').value);
+    const price = document.getElementById('reg-price').value.trim();
+    document.getElementById('reg-amount').textContent = (q > 0 && /^\d+$/.test(price)) ? yen(Number(price) * q) : '―';
+  };
+  // 入力途中の値を保持し（担当者プルダウン変更などで再描画しても消えないように）、金額も出し直す
   [['id','id'],['name','name'],['stock','stock'],['reorder','reorder'],['price','price'],['departments','departments']].forEach(([k, id]) => {
-    document.getElementById('reg-' + id).oninput = e => { r[k] = e.target.value; };
+    document.getElementById('reg-' + id).oninput = e => { r[k] = e.target.value; showAmount(); };
   });
   document.getElementById('reg-location').onchange = e => { r.location = e.target.value; render(false); };
   bindPicker('reg', r);
-  document.getElementById('btn-back-main').onclick = () => { S.view = 'main'; render(false); };
-
+  showAmount();  // 再描画したあとも金額を出しておく
   const submit = async more => {
     if (!/^\d+$/.test(String(r.price).trim())) return toast('単価を0以上の整数（円）で入力してください', true);
     try {
@@ -424,15 +662,134 @@ function bindRegister() {
   document.getElementById('btn-reg-more').onclick = () => submit(true);
 }
 
+// 部品の編集・削除（品番と保管場所は直さない）
+function partsBody() {
+  const f = S.partFilter.trim().toLowerCase();
+  const list = S.allParts.filter(p => !f || p.id.toLowerCase().includes(f) || p.name.toLowerCase().includes(f));
+  const ep = S.editPart, ef = S.editForm;
+  const rows = list.map(p => `<tr class="clickable ${samePart(ep, p) ? 'row-sel' : ''}" data-id="${esc(p.id)}" data-loc="${esc(p.location)}">
+      <td>${esc(p.id)}</td><td>${esc(p.name)}</td><td>${esc(p.location)}</td><td>${p.stock}</td><td>${p.reorder_point}</td><td>${yen(p.unit_price)}</td></tr>`).join('');
+  const form = ep ? `<div class="card pink"><h2>部品の編集</h2>
+      <div class="card cream" style="font-size:18px">${esc(ep.id)}　保管場所 ${esc(ep.location)}　在庫 ${ep.stock}個</div>
+      <p class="muted">品番と保管場所は直せません（変えるときは新しく登録し、古い方を削除します）。品名を直すと、同じ品番のほかの保管場所の品名も変わります。</p>
+      <label>品名（必須）</label><input id="ed-name" value="${esc(ef.name)}">
+      <div class="row"><div style="flex:1"><label>発注点（必須）</label><input id="ed-reorder" type="number" min="0" step="1" value="${esc(ef.reorder)}"></div>
+        <div style="flex:1"><label>最新単価（必須）</label><div class="unit"><input id="ed-price" type="number" min="0" step="1" value="${esc(ef.price)}"><span>円</span></div></div></div>
+      <label>使用部署（任意）</label><input id="ed-departments" value="${esc(ef.departments)}">
+      <label>担当者（必須）</label>${empPicker('ed', S.adminPick)}
+      <div class="row" style="margin-top:14px">
+        <button class="btn green" id="btn-ed-save" style="flex:2">変更を保存</button>
+        <button class="btn danger" id="btn-ed-del" style="flex:1">この部品を削除</button></div>
+      <p class="muted">入荷待ちの発注や、単価が未確定の発注がある部品は削除できません。削除しても履歴は残ります。</p></div>`
+    : `<div class="card pink"><h2>部品の編集</h2><p class="muted">左の一覧から部品を選んでください。</p></div>`;
+  return `<div class="orderlayout"><div>
+      <div class="row" style="margin-bottom:8px"><input id="pf" placeholder="品名・品番で絞り込む（Enter）" value="${esc(S.partFilter)}"></div>
+      <table><thead><tr><th>品番</th><th>品名</th><th>保管場所</th><th>在庫</th><th>発注点</th><th>最新単価</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="6" class="muted">部品がありません</td></tr>'}</tbody></table></div>
+    <div>${form}</div></div>`;
+}
+function bindParts() {
+  const pf = document.getElementById('pf');
+  pf.onchange = () => { S.partFilter = pf.value; render(false); };
+  document.querySelectorAll('tr[data-loc]').forEach(tr => tr.onclick = () => {
+    const p = S.allParts.find(x => x.id === tr.dataset.id && x.location === tr.dataset.loc);
+    S.editPart = p;
+    S.editForm = { name: p.name, reorder: String(p.reorder_point), price: p.unit_price == null ? '' : String(p.unit_price), departments: p.departments || '' };
+    render(false);
+  });
+  const p = S.editPart, ef = S.editForm;
+  if (!p) return;
+  [['name', 'name'], ['reorder', 'reorder'], ['price', 'price'], ['departments', 'departments']].forEach(([k, id]) => {
+    document.getElementById('ed-' + id).oninput = e => { ef[k] = e.target.value; };
+  });
+  bindPicker('ed', S.adminPick);
+  const reload = async () => { S.allParts = await api('/api/parts?q='); S.editPart = null; render(false); };
+  document.getElementById('btn-ed-save').onclick = async () => {
+    if (!S.adminPick.emp) return toast('担当者を選んでください', true);
+    try {
+      const r = await post('/api/parts/update', { part_id: p.id, location: p.location, name: ef.name,
+        reorder_point: ef.reorder, unit_price: ef.price, departments: ef.departments, employee_id: S.adminPick.emp });
+      toast(r.message); await reload();
+    } catch (e) { toast(e.message, true); }
+  };
+  document.getElementById('btn-ed-del').onclick = async () => {
+    if (!S.adminPick.emp) return toast('担当者を選んでください', true);
+    if (!confirm(`${p.name}（${p.id}・保管場所 ${p.location}）を削除しますか？` + (p.stock > 0 ? `\n在庫が ${p.stock}個 あります。` : '') + '\n履歴は残ります。')) return;
+    try {
+      const r = await post('/api/parts/delete', { part_id: p.id, location: p.location, employee_id: S.adminPick.emp });
+      toast(r.message); await reload();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+// 社員の追加・編集・削除（社員IDは直さない）
+function employeesBody() {
+  const ee = S.editEmp;
+  const rows = S.employees.map(e => `<tr class="clickable ${ee && !ee.isNew && ee.id === e.id ? 'row-sel' : ''}" data-emp="${esc(e.id)}">
+      <td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.kana)}</td><td>${esc(e.department)}</td></tr>`).join('');
+  const form = ee ? `<div class="card pink"><h2>${ee.isNew ? '社員の追加' : '社員の編集'}</h2>
+      <label>社員ID（必須${ee.isNew ? '' : '・直せません'}）</label><input id="em-id" value="${esc(ee.id)}" ${ee.isNew ? '' : 'disabled'} placeholder="例: 1004">
+      <label>氏名（必須）</label><input id="em-name" value="${esc(ee.name)}" placeholder="例: 山田太郎">
+      <label>よみ（必須・ひらがな）</label><input id="em-kana" value="${esc(ee.kana)}" placeholder="例: やまだたろう">
+      <label>部署（必須）</label><select id="em-dept"><option value="">選択してください</option>
+        ${S.deptList.map(d => `<option ${d === ee.department ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
+      <p class="muted">社員QRには氏名が入るので、同じ氏名の社員は登録できません。氏名を直したら、社員QRも作り直してください。</p>
+      <div class="row" style="margin-top:14px">
+        <button class="btn green" id="btn-em-save" style="flex:2">${ee.isNew ? '追加する' : '変更を保存'}</button>
+        ${ee.isNew ? '' : '<button class="btn danger" id="btn-em-del" style="flex:1">この社員を削除</button>'}</div></div>`
+    : `<div class="card pink"><h2>社員</h2><p class="muted">左の一覧から社員を選ぶか、「社員を追加」を押してください。</p></div>`;
+  return `<div class="orderlayout"><div>
+      <button class="btn blue" id="btn-em-new" style="margin-bottom:8px">社員を追加</button>
+      <table><thead><tr><th>社員ID</th><th>氏名</th><th>よみ</th><th>部署</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div>${form}</div></div>`;
+}
+function bindEmployees() {
+  document.getElementById('btn-em-new').onclick = () => { S.editEmp = { isNew: true, id: '', name: '', kana: '', department: '' }; render(false); };
+  document.querySelectorAll('tr[data-emp]').forEach(tr => tr.onclick = () => {
+    S.editEmp = { ...S.employees.find(e => e.id === tr.dataset.emp), isNew: false }; render(false);
+  });
+  const ee = S.editEmp;
+  if (!ee) return;
+  ['id', 'name', 'kana'].forEach(k => {
+    const el = document.getElementById('em-' + k);
+    el.oninput = () => { ee[k] = el.value; };
+  });
+  document.getElementById('em-dept').onchange = e => { ee.department = e.target.value; };
+  const reload = async () => { S.employees = (await api('/api/employees')).employees; S.editEmp = null; render(false); };
+  document.getElementById('btn-em-save').onclick = async () => {
+    try {
+      const r = await post(ee.isNew ? '/api/employees' : '/api/employees/update',
+        { id: ee.id, name: ee.name, kana: ee.kana, department: ee.department });
+      toast(r.message); await reload();
+    } catch (e) { toast(e.message, true); }
+  };
+  const del = document.getElementById('btn-em-del');
+  if (del) del.onclick = async () => {
+    if (!confirm(`${ee.name}（${ee.department}）を削除しますか？\n過去の履歴の作業者名は残ります。`)) return;
+    try {
+      const r = await post('/api/employees/delete', { id: ee.id });
+      if (S.receiver && S.receiver.id === ee.id) setReceiver(null);
+      toast(r.message); await reload();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
 // ---- 最近の動き（直近5件）と、ほかの人の操作の通知 ----
 const FEED_MAX = 5;
 let feed = [];
-const VERB = { '出庫':'出庫しました', '発注':'発注しました', '入庫':'入庫しました', '登録':'登録しました' };
+// 数の動く種別（単価は金額、削除は消えた在庫、変更は備考を出す）
+const QTY_KINDS = ['出庫', '入庫', '発注', '登録'];
+const VERB = { '出庫':'出庫しました', '発注':'発注しました', '入庫':'入庫しました', '登録':'登録しました',
+  '単価':'の単価を入れました', '変更':'を直しました', '削除':'を削除しました' };
+const partLabel = h => (h.part_name || h.part_id) + '（' + h.part_id + (h.location ? '・' + h.location : '') + '）';
 function feedLine(h) {
   const when = String(h.ts || '').slice(5).replace('-', '/');  // 2026-11-04 10:42 → 11/04 10:42
-  const part = h.part_name ? h.part_name + '（' + h.part_id + '）' : h.part_id;
   const who = h.worker_name + (h.department ? '（' + h.department + '）' : '');
-  return `${esc(when)}　<span class="kind">${esc(h.kind)}</span>${esc(part)}　${esc(h.quantity)}個　${esc(who)}`;
+  const what = QTY_KINDS.includes(h.kind) ? h.quantity + '個'
+    : h.kind === '単価' ? yen(h.unit_price)
+    : h.kind === '削除' ? '在庫 ' + h.quantity + '個'
+    : h.note;  // 変更は備考（変える前 → 後）
+  return `${esc(when)}　<span class="kind">${esc(h.kind)}</span>${esc(partLabel(h))}　${esc(what)}　${esc(who)}`;
 }
 function drawFeed(newId) {
   const ul = document.getElementById('feed');
@@ -442,10 +799,10 @@ function drawFeed(newId) {
 }
 let noticeTimer;
 function showNotice(h) {
-  const part = h.part_name || h.part_id;
-  const text = h.kind === '登録'
-    ? `${h.worker_name}さんが部品「${part}」を登録しました`
-    : `${h.worker_name}さん（${h.department}）が ${part} を ${h.quantity}個 ${VERB[h.kind] || h.kind}`;
+  const part = partLabel(h);
+  const text = h.kind === '登録' ? `${h.worker_name}さんが部品「${part}」を登録しました`
+    : QTY_KINDS.includes(h.kind) ? `${h.worker_name}さん（${h.department}）が ${part} を ${h.quantity}個 ${VERB[h.kind]}`
+    : `${h.worker_name}さんが ${part}${VERB[h.kind] || ' ' + h.kind}`;
   document.getElementById('notice-text').textContent = text + '（在庫の表示は再読み込みで新しくなります）';
   document.getElementById('notice').style.display = 'flex';
   clearTimeout(noticeTimer);
@@ -475,15 +832,17 @@ function connectEvents() {
     feed = [h, ...feed].slice(0, FEED_MAX);
     drawFeed(h.id);
     if (h.client_id !== CLIENT_ID) showNotice(h);
+    // 在庫や状態が変わるので、候補を読み直す（候補だけ描き直し、入力中の欄は消さない）
+    if (S.view === 'main') loadMainParts().then(drawResults).catch(() => {});
   };
 }
 
 // 画面の一覧。S.view の値 → [画面の HTML を作る関数, ボタンなどをつなぐ関数]
-// 新しい画面（例: 管理ページ admin）を足すときは、ここに1行足して、S.view = 'admin' で切り替える
+// 新しい画面を足すときは、ここに1行足して、S.view = '名前' で切り替える
 const VIEWS = {
   main:     [mainView, bindMain],          // 入出庫管理
   orders:   [ordersView, bindOrders],      // 発注管理一覧
-  register: [registerView, bindRegister],  // 部品登録
+  admin:    [adminView, bindAdmin],        // 管理（部品登録・部品の編集と削除・社員）
 };
 function render() {
   const [view, bind] = VIEWS[S.view] || VIEWS.main;
@@ -495,9 +854,7 @@ function render() {
   try {
     const e = await api('/api/employees');
     S.deptList = e.departments; S.employees = e.employees;
-    S.results = await api('/api/parts?q=');
-    const needList = S.results.filter(p => p.state ===  "要発注");
-    S.needCount = needList.length;
+    await loadMainParts();
     S.locations = await api('/api/locations');
   } catch (err) { toast(err.message, true); }
   render();

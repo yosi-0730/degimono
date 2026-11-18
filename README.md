@@ -19,7 +19,7 @@
 
 | URL | 内容 |
 |---|---|
-| `http://<ラズパイIP>:1880/app` | 入出庫管理（部品検索・工場配置図・発注登録・入庫登録）／発注管理一覧（未発注・入荷待ち） |
+| `http://<ラズパイIP>:1880/app` | 入出庫管理（部品検索・工場配置図・発注登録・入庫登録）／発注管理一覧（未発注・入荷待ち・単価未確定）／管理（部品登録・部品の編集と削除・社員） |
 | `http://<ラズパイIP>:1880/m5-dummy` | M5StickC のダミー画面（QR 読み取り → 出庫の流れを再現。発注点以下の通知も表示） |
 | `http://<ラズパイIP>:1880/download/history.csv` | 入出庫履歴 CSV（UTF-8 BOM 付き） |
 
@@ -40,13 +40,14 @@ node deploy.js         # ラズパイの Node-RED に入れる
 index.html               Web画面（入出庫管理／発注管理一覧）
 m5_dummy.html            M5StickC のダミー画面
 nodered/                 Node-RED のフロー（make_flows.js が正）と deploy.js
+m5/                      M5StickC の出庫プログラム（UIFlow2）と、自作フォント用の文字一覧
 m5stickc_mqtt_sample.ino M5StickC のサンプル（出庫の送信、通知の表示）
 docker-compose.yml       Mosquitto（MQTT ブローカー）
 mosquitto/               Mosquitto の設定
 qr_generator.py          QR コードの HTML を作るスクリプト（出力は qr_output/）
-docs/                    仕様書、運用手順書、画面イメージ
+docs/                    仕様書、運用手順書、作業記録
 ```
 
 ## これまでの経緯
 
-2026-10-28 まで Flask + SQLite で作っていた（`app.py`）。Node-RED 版に移り、Flask 版は削除した。必要になったら git の最初のコミット `7a459e0` から取り出せる。
+2026-10-28 まで Flask + SQLite で作っていた（`app.py`）。Node-RED 版に移り、Flask 版は削除した。必要になったら git の最初のコミット `7e9ff6c` から取り出せる。
