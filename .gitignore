@@ -11,3 +11,10 @@ qr_output/
 ラズパイ_*.md
 docs/*.docx
 docs/*.png
+/*.png
+/*.docx
+
+# M5 の元のプログラムやダウンロードした控え（公開するのは m5/m5stick_checkout.m5f2）
+m5/*(*).m5f2
+m5/ダウンロード版_*/
+m5/font_chars_test.txt
