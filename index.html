@@ -120,6 +120,8 @@
   .feed ul { list-style:none; margin:0; padding:0; }
   .feed li { padding:2px 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .feed li.new { background:var(--pink); }
+  .feed li.link { cursor:pointer; border-radius:4px; }
+  .feed li.link:hover { background:#eef6fd; text-decoration:underline; }
   .feed .kind { display:inline-block; width:3em; font-weight:bold; }
   .notice { display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--blue); color:#fff; font-weight:bold; padding:6px 10px; margin-bottom:6px; border-radius:6px; }
   .notice button { background:#fff; border:1px solid #fff; border-radius:6px; padding:2px 10px; font-weight:bold; }
@@ -794,7 +796,7 @@ function feedLine(h) {
 function drawFeed(newId) {
   const ul = document.getElementById('feed');
   ul.innerHTML = feed.length
-    ? feed.map(h => `<li class="${h.id === newId ? 'new' : ''}">${feedLine(h)}</li>`).join('')
+    ? feed.map(h => `<li class="${h.id === newId ? 'new' : ''} ${h.part_id ? 'link' : ''}" data-id="${esc(h.part_id || '')}" data-loc="${esc(h.location || '')}" title="押すとこの部品の情報を出します">${feedLine(h)}</li>`).join('')
     : '<li class="muted">まだありません</li>';
 }
 let noticeTimer;
@@ -808,6 +810,20 @@ function showNotice(h) {
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => document.getElementById('notice').style.display = 'none', 20000);
 }
+// 「最近の動き」の行を押すと、入出庫管理画面にその部品の情報を出す（消された部品は出せない）
+document.getElementById('feed').onclick = async e => {
+  const li = e.target.closest('li.link');
+  if (!li) return;
+  try {
+    S.part = await api(partUrl(li.dataset.id, li.dataset.loc));
+  } catch (err) { return toast('この部品はもう登録されていません', true); }
+  S.receivingOrder = null;
+  // 部品検索にもその品番を入れ、一覧でその部品が選ばれた状態にする（配置図の絞り込みは外す）
+  setQuery(S.part.id); liveSeq++; S.mapLoc = null; S.filter = 'all';
+  try { S.results = await api('/api/parts?q=' + encodeURIComponent(S.part.id)); } catch (err) { S.results = [S.part]; }
+  if (S.view !== 'main') { await backToMain(); } else { render(false); }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
 document.getElementById('notice-close').onclick = () => document.getElementById('notice').style.display = 'none';
 document.getElementById('notice-reload').onclick = () => location.reload();
 
