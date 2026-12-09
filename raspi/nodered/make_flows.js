@@ -88,7 +88,10 @@ const CHECK = `const blank = v => v === undefined || v === null || String(v).tri
 const isInt = (v, min) => !blank(v) && Number.isInteger(Number(v)) && Number(v) >= min;
 const isDate = v => /^\\d{4}-\\d{2}-\\d{2}$/.test(String(v || ""));
 const ng = (code, message) => { msg.ng_code = code; msg.ng = message; return msg; };
-msg.ng = "";`;
+msg.ng = "";
+// 重量管理: 1個当たりの重量（g）は0より大きい数
+const isWeight = v => !blank(v) && Number.isFinite(Number(v)) && Number(v) > 0;
+msg.extra = "";`;
 
 // switch ノード。rules の数だけ出力ができる
 const sw = (name, property, rules) => ({
@@ -147,7 +150,7 @@ const LOCATIONS = ["A", "B", "C", "D", "E", "F", "部品棚"];
 // ==============================================================================
 // タブ2: 共通処理（link call で呼ぶ）
 // ==============================================================================
-let PART_STATE, ADD_HISTORY, HISTORY_LIST;
+let PART_STATE, ADD_HISTORY, HISTORY_LIST, BROKER_ID;
 {
   const z = tab("共通処理（完成品）", "ほかのタブから link call で呼ぶ処理。どれも msg.db（データを読むで出したもの）を使う。");
 
@@ -618,6 +621,8 @@ const part = {
     reorder_point: blank(d.reorder_point) ? 0 : Number(d.reorder_point),
     departments: String(d.departments || "").trim(),
     unit_price: Number(d.unit_price),  // 円（登録時の入庫価格）
+    weight_enabled: d.weight_enabled === true,  // はかりで重さを量る部品か（1つだけ）
+    unit_weight: d.weight_enabled === true ? Number(d.unit_weight) : null,  // 1個当たりの重量（g）
 };
 msg.part = part;
 msg.employee_id = d.employee_id;
@@ -629,6 +634,7 @@ if (!${JSON.stringify(LOCATIONS)}.includes(part.location)) return ng(400, "保�
 if (!isInt(part.stock, 0) || !isInt(part.reorder_point, 0)) return ng(400, "初期在庫と発注点は0以上の整数で入力してください");
 if (!isInt(d.unit_price, 0)) return ng(400, "単価を0以上の整数（円）で入力してください");
 if (!db.employees.some(e => e.id === d.employee_id)) return ng(400, "登録担当者を選んでください");
+if (part.weight_enabled && !isWeight(d.unit_weight)) return ng(400, "1個当たりの重量を0より大きい数値（g）で入力してください");
 if (db.parts.some(p => p.id === part.id && p.location === part.location))
     return ng(409, "品番 " + part.id + "（保管場所 " + part.location + "）は登録済みです");
 const same = db.parts.find(p => p.id === part.id);
@@ -636,6 +642,12 @@ if (same && same.name !== part.name)
     return ng(400, "品番 " + part.id + " は「" + same.name + "」で登録済みです。品名をそろえてください");
 return msg;`, [
     fn("部品を足す", `msg.db.parts.push(msg.part);
+// はかりは1台なので、重量管理の部品は1つだけ。ほかの部品の重量管理は外す
+if (msg.part.weight_enabled) {
+    const off = msg.db.parts.filter(x => x !== msg.part && x.weight_enabled === true);
+    off.forEach(x => { x.weight_enabled = false; });
+    if (off.length) msg.extra = "。重量管理を " + off.map(x => x.name + "（" + x.id + "・" + x.location + "）").join("、") + " から切り替えました";
+}
 return msg;`),
     change("履歴の値", [set("history", `{
   "kind": "登録", "part_id": part.id, "location": part.location, "quantity": part.stock, "unit_price": part.unit_price,
@@ -647,7 +659,7 @@ return msg;`),
     call("部品に状態を付ける", PART_STATE),
     change("応答", [
       set("statusCode", "201", "num"),
-      set("payload", `{ "status": "ok", "message": payload.name & "（" & payload.id & "・保管場所 " & payload.location & "）を登録しました", "part": payload }`, "jsonata"),
+      set("payload", `{ "status": "ok", "message": payload.name & "（" & payload.id & "・保管場所 " & payload.location & "）を登録しました" & extra, "part": payload }`, "jsonata"),
     ]),
     httpRes(),
   ]);
@@ -776,7 +788,8 @@ return msg;`),
   // ---- 部品の編集 ----
   chain(z, 40, [comment("部品の編集 POST /api/parts/update",
     "直せるのは品名・発注点・単価（最新単価）・使用部署。品番と保管場所は部品を見分ける組み合わせなので直さない。\n" +
-    "品名は同じ品番のすべての保管場所でそろえる。変えた内容を履歴（種別「変更」）に残す。")]);
+    "品名は同じ品番のすべての保管場所でそろえる。変えた内容を履歴（種別「変更」）に残す。\n" +
+    "重量管理（weight_enabled、unit_weight）も直せる。重量管理にできる部品は1つだけで、ほかの部品の重量管理は外れる。")]);
   postApi(z, 100, "/api/parts/update", "編集の値を確かめる", `const d = msg.payload;
 const db = msg.db;
 const p = db.parts.find(p => p.id === d.part_id && p.location === d.location);
@@ -787,10 +800,19 @@ const departments = String(d.departments || "").trim();
 if (!name) return ng(400, "品名を入力してください");
 if (!isInt(d.reorder_point, 0)) return ng(400, "発注点を0以上の整数で入力してください");
 if (!isInt(d.unit_price, 0)) return ng(400, "単価を0以上の整数（円）で入力してください");
-const next = { name, reorder_point: Number(d.reorder_point), unit_price: Number(d.unit_price), departments };
-const label = { name: "品名", reorder_point: "発注点", unit_price: "単価", departments: "使用部署" };
-const changes = Object.keys(next).filter(k => p[k] !== next[k])
-    .map(k => label[k] + " " + (p[k] ?? "なし") + " → " + next[k]);
+// 重量管理: 送られてこなければ今のまま。外したときも1個当たりの重量は残す
+const wOn = d.weight_enabled === undefined ? p.weight_enabled === true : d.weight_enabled === true;
+const wUnit = wOn && d.unit_weight !== undefined ? d.unit_weight : (p.unit_weight ?? null);
+if (wOn && !isWeight(wUnit)) return ng(400, "1個当たりの重量を0より大きい数値（g）で入力してください");
+const next = { name, reorder_point: Number(d.reorder_point), unit_price: Number(d.unit_price), departments,
+    weight_enabled: wOn, unit_weight: wUnit === null ? null : Number(wUnit) };
+// 前からある部品には重量の項目がないので、比べる前に形をそろえる
+const cur = { ...p, weight_enabled: p.weight_enabled === true, unit_weight: p.unit_weight ?? null };
+const label = { name: "品名", reorder_point: "発注点", unit_price: "単価", departments: "使用部署",
+    weight_enabled: "重量管理", unit_weight: "1個当たりの重量" };
+const show = (k, v) => k === "weight_enabled" ? (v ? "有効" : "無効") : v === null || v === undefined ? "なし" : k === "unit_weight" ? v + "g" : v;
+const changes = Object.keys(next).filter(k => cur[k] !== next[k])
+    .map(k => label[k] + " " + show(k, cur[k]) + " → " + show(k, next[k]));
 if (changes.length === 0) return ng(400, "変更がありません");
 msg.part = p;
 msg.next = next;
@@ -800,7 +822,15 @@ return msg;`, [
 if (msg.next.name !== p.name) {
     for (const x of msg.db.parts) if (x.id === p.id) x.name = msg.next.name;
 }
+const weightChanged = (p.weight_enabled === true) !== msg.next.weight_enabled || (p.unit_weight ?? null) !== msg.next.unit_weight;
 Object.assign(p, msg.next);
+if (weightChanged) p.weight_alerted = false;  // 設定を変えたら、発注点の通知を出し直せるようにする
+// はかりは1台なので、重量管理の部品は1つだけ。ほかの部品の重量管理は外す
+if (p.weight_enabled) {
+    const off = msg.db.parts.filter(x => x !== p && x.weight_enabled === true);
+    off.forEach(x => { x.weight_enabled = false; });
+    if (off.length) msg.extra = "。重量管理を " + off.map(x => x.name + "（" + x.id + "・" + x.location + "）").join("、") + " から切り替えました";
+}
 return msg;`),
     change("履歴の値", [set("history", `{
   "kind": "変更", "part_id": part.id, "location": part.location, "quantity": 0, "unit_price": part.unit_price,
@@ -808,7 +838,7 @@ return msg;`),
 }`, "jsonata")]),
     call("履歴に残す", ADD_HISTORY),
     saveDb(),
-    change("応答", [set("payload", `{ "status": "ok", "message": part.name & "（" & part.id & "・保管場所 " & part.location & "）を直しました（" & note & "）" }`, "jsonata")]),
+    change("応答", [set("payload", `{ "status": "ok", "message": part.name & "（" & part.id & "・保管場所 " & part.location & "）を直しました（" & note & "）" & extra }`, "jsonata")]),
     httpRes(),
   ]);
 
@@ -905,7 +935,7 @@ return msg;`),
     "同じ品番が複数の保管場所にあるのに保管場所がないときは、どれから減らすか決められないので出庫しない。\n" +
     "device_id があれば、結果は degimonoTeamD/status/<device_id> に返す（なければ degimonoTeamD/status）。発注点以下の知らせ degimonoTeamD/alert は全台に出す。")]);
 
-  const BROKER_ID = nid();
+  BROKER_ID = nid();
   nodes.push({
     id: BROKER_ID, type: "mqtt-broker", name: "公開ブローカー broker.emqx.io（完成品）", broker: "broker.emqx.io", port: "1883",
     clientid: "", autoConnect: true, usetls: false, protocolVersion: "4", keepalive: "60", cleansession: true,
@@ -1045,6 +1075,76 @@ return msg;`),
   wire(makeAlert, wsOut);
 
   httpCatch(z, 700);
+}
+
+// ==============================================================================
+// タブ7: 重量管理（はかりの M5 から重量を受け取る）
+// ==============================================================================
+{
+  const z = tab("重量管理（完成品）", "はかりの M5 から定期的に届く重量を、重量管理の部品（1つだけ）に記録する。在庫数と履歴は変えない。");
+
+  chain(z, 40, [comment("MQTT: degimonoTeamD/weight（中身は重量 g の数値だけ）→ degimonoTeamD/weight/status",
+    "重量管理の部品は管理画面の部品編集（または部品登録）で1つだけ選ぶ。\n" +
+    "届いた重量と時刻を部品に記録し、計算上の個数（重量 ÷ 1個当たりの重量、四捨五入）を返す。在庫数と履歴は変えない。\n" +
+    "計算上の個数が発注点以下になったら、degimonoTeamD/alert に出庫のときと同じ形の通知を1回だけ出す。\n" +
+    "個数が発注点より上に戻ると、次に切ったときにまた出す（weight_alerted で覚える）。保持メッセージは記録しない。")]);
+
+  const [, , judge] = chain(z, 100, [
+    { type: "mqtt in", name: "M5 から重量を受け取る", topic: "degimonoTeamD/weight", qos: "1", datatype: "utf8",
+      broker: BROKER_ID, nl: false, rap: false, rh: 2, inputs: 0 },
+    readDb(),
+    fn("重量を記録する", `const db = msg.db;
+const reply = (status, message, extra = {}) => {
+    msg.topic = "degimonoTeamD/weight/status";
+    msg.payload = { status, message, ...extra };
+    return [msg, null];
+};
+if (msg.retain === true) return reply("ignored", "保持メッセージは記録しません");
+const raw = msg.payload;
+const s = Buffer.isBuffer(raw) ? raw.toString("utf8").trim() : String(raw ?? "").trim();
+if (!/^\\d+(\\.\\d+)?$/.test(s)) return reply("error", "重量が不正です（g の数値だけを送ってください）");
+const weight = Number(s);
+const targets = db.parts.filter(p => p.weight_enabled === true);
+if (targets.length === 0) return reply("error", "重量管理の部品がありません。管理の「部品の編集」で選んでください");
+if (targets.length > 1) return reply("error", "重量管理の部品が複数あります。管理の「部品の編集」で1つにしてください");
+const p = targets[0];
+if (!(p.unit_weight > 0)) return reply("error", "1個当たりの重量が設定されていません", { part_id: p.id, location: p.location });
+
+const count = Math.round(weight / p.unit_weight);  // 計算上の個数
+const below = count <= p.reorder_point;
+const notify = below && p.weight_alerted !== true;  // 発注点を切ったときだけ1回通知する
+p.current_weight = weight;
+p.weight_updated_at = new Date().toISOString();
+p.weight_alerted = below;
+reply("ok", p.name + " " + weight + "g（約 " + count + "個）を記録しました", {
+    part_id: p.id, location: p.location, part_name: p.name, weight, count, reorder_point: p.reorder_point, alert: below });
+if (!notify) return [msg, null];
+
+const waiting = db.orders.filter(o => o.part_id === p.id && o.location === p.location && o.status === "入荷待ち")
+    .sort((a, b) => a.id - b.id)[0];
+const due = !waiting ? "" : (waiting.expected_date ? waiting.expected_date.slice(5).replace("-", "/") : "未定");
+const alert = RED.util.cloneMessage(msg);
+alert.topic = "degimonoTeamD/alert";
+alert.payload = {
+    part_id: p.id, location: p.location, part_name: p.name, stock: count, reorder_point: p.reorder_point,
+    ordered: !!waiting, source: "weight",
+    text: [
+        "【発注点以下】",
+        p.name,
+        "品番 " + p.id + "（" + p.location + "）",
+        "重量から約 " + count + "個 / 発注点 " + p.reorder_point,
+        waiting ? "発注済み 入荷予定 " + due : "発注してください",
+    ].join("\\n"),
+};
+return [msg, alert];`, 2),
+  ]);
+  const [save] = chain(z, 100, [saveDb(),
+    { type: "mqtt out", name: "結果を返す", topic: "", qos: "0", retain: "false", respTopic: "", contentType: "",
+      userProps: "", correl: "", expiry: "", broker: BROKER_ID }], 120 + 3 * X);
+  const [alertOut] = chain(z, 160, [
+    { type: "mqtt out", name: "発注点以下を全台に通知", topic: "", qos: "1", retain: "false", respTopic: "", contentType: "",
+      userProps: "", correl: "", expiry: "", broker: BROKER_ID }], 120 + 3 * X);
+  judge.wires = [[save.id], [alertOut.id]];
 }
 
 fs.writeFileSync(path.join(__dirname, "flows.json"), JSON.stringify(nodes, null, 2) + "\n");

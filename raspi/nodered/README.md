@@ -45,6 +45,7 @@ API の一覧と受け取るもの・返すものは `自作用の方針.md` の
 | 登録API（完成品） | 部品登録・発注・入庫・あとから単価（POST）。入力を確かめ、だめなら理由を 400/404/409 で返す |
 | 管理API（完成品） | 部品の編集・削除、社員の追加・編集・削除（POST） |
 | 出庫（完成品） | HTTP（`/api/checkout`）と MQTT（`degimonoTeamD/checkout`）の出庫を同じ流れで処理し、返し先を分ける。発注点以下なら `degimonoTeamD/alert`（MQTT）と `/ws/alert`（WebSocket、ダミー画面用）に通知を送る |
+| 重量管理（完成品） | はかりの M5 から `degimonoTeamD/weight` で届く重量を、重量管理の部品（1つだけ）に記録して `degimonoTeamD/weight/status` に返す。計算上の個数が発注点以下になったら `degimonoTeamD/alert` に1回通知する。在庫数と履歴は変えない |
 
 ## ノードの分け方
 
@@ -60,5 +61,7 @@ API の一覧と受け取るもの・返すものは `自作用の方針.md` の
 | `degimonoTeamD/checkout` | M5 → Node-RED | 出庫。`{part_id, quantity, emp_id（社員名。社員IDでもよい）, dept_id（部署名）}` |
 | `degimonoTeamD/status` | Node-RED → M5 | 出庫の結果 |
 | `degimonoTeamD/alert` | Node-RED → M5 | 発注点以下の通知。`text` を M5 の画面にそのまま出す |
+| `degimonoTeamD/weight` | はかりの M5 → Node-RED | 重量（g）の数値だけ |
+| `degimonoTeamD/weight/status` | Node-RED → はかりの M5 | 重量の記録結果（計算上の個数 `count` つき） |
 
-ブローカーは `localhost:1883`（ラズパイの Docker の Mosquitto）。
+ブローカーは公開の `broker.emqx.io:1883`（デモ用。認証なし）。

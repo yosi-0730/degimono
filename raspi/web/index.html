@@ -142,7 +142,7 @@
 const S = {
   view: 'main',              // main | orders | admin
   locations: [],             // 保管場所の選択肢 (/api/locations)
-  reg: { id:'', name:'', location:'', stock:'0', reorder:'0', price:'0', departments:'', dept:'', emp:'' },  // 部品登録フォーム
+  reg: { id:'', name:'', location:'', stock:'0', reorder:'0', price:'0', departments:'', dept:'', emp:'', weight_enabled:false, unit_weight:'' },  // 部品登録フォーム
   tab: 'unordered',          // 発注管理のタブ: unordered | waiting | unpriced
   adminTab: 'register',      // 管理のタブ: register | parts | employees
   part: null,                // 入出庫管理画面で表示中の部品
@@ -226,6 +226,20 @@ function mapHtml(loc) {
     <div class="proc">加工エリア</div>${['A','B','C','D','E','F'].map(cell).join('')}
     <div class="shelf ${cls('部品棚')}" data-loc="部品棚">部品棚${badge('部品棚')}</div><div class="asm">組立エリア</div></div>`;
 }
+// 重量管理の部品なら、1個当たりの重量と、はかりから届いた最新の重量・計算上の個数を出す
+function weightInfo(p) {
+  if (p.weight_enabled !== true) return '';
+  const unit = Number(p.unit_weight);
+  const unitText = unit > 0 ? esc(unit) + ' g' : '未設定';
+  let latest = '未受信（はかりの M5 から届くのを待っています）';
+  if (typeof p.current_weight === 'number') {
+    const count = unit > 0 ? Math.round(p.current_weight / unit) : null;
+    const at = p.weight_updated_at ? new Date(p.weight_updated_at).toLocaleString('ja-JP', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' }) : '';
+    latest = `${esc(p.current_weight)} g` + (count === null ? '' : `（約 ${count} 個${count <= p.reorder_point ? '・<b style="color:var(--red)">発注点以下</b>' : ''}）`) + (at ? `　${esc(at)}` : '');
+  }
+  return `<div><dt>重量管理</dt><dd>有効　1個当たり：${unitText}</dd></div>
+    <div><dt>最新重量</dt><dd>${latest}</dd></div>`;
+}
 function infoHtml(p) {
   const w = p.waiting_order;
   const status = w ? `発注済・入荷待ち（入荷予定 ${esc(w.expected_date || '未定')}）` : '未発注';
@@ -235,6 +249,7 @@ function infoHtml(p) {
     <div><dt>品番</dt><dd>${esc(p.id)}</dd></div>
     <div><dt>保管場所</dt><dd>${esc(p.location)}</dd></div>
     <div><dt>在庫数</dt><dd>${p.stock} 個　　<b>発注点：</b>${p.reorder_point} 個</dd></div>
+    ${weightInfo(p)}
     <div><dt>最新単価</dt><dd>${yen(p.unit_price)}</dd></div>
     <div><dt>使用部署</dt><dd>${esc(p.departments)}</dd></div>
     ${o ? `<div><dt>発注数量</dt><dd>${o.quantity} 個</dd></div>` : ''}
@@ -619,6 +634,12 @@ function registerBody() {
         <div style="flex:1"><label>単価（必須）</label>
           <div class="unit"><input id="reg-price" value="${esc(r.price)}" type="number" min="0" step="1"><span>円</span></div></div></div>
         <label>金額（単価 × 初期在庫）</label><div class="card cream" id="reg-amount" style="font-size:18px;font-weight:bold">―</div>
+      <label style="display:flex;align-items:center;gap:8px;margin:14px 0 8px"><input type="checkbox" id="reg-weight-enabled" style="width:auto;margin:0" ${r.weight_enabled ? 'checked' : ''}>重量管理を行う</label>
+      <div id="reg-weight-fields" ${r.weight_enabled ? '' : 'hidden'}>
+        <label for="reg-unit-weight">1個当たりの重量（必須）</label>
+        <div class="unit"><input id="reg-unit-weight" type="number" min="0" step="any" placeholder="例: 2.5" value="${esc(r.unit_weight)}" ${r.weight_enabled ? 'required' : 'disabled'}><span>g</span></div>
+        <p class="muted">重量ははかりの M5 から定期的に届きます。重量管理にできる部品は1つだけで、ほかの部品の重量管理は外れます。</p>
+      </div>
       ${field('departments', '使用部署（任意）', 'placeholder="例: 製造部、設備保全課"')}
       <label>登録担当者（必須）</label>${empPicker('reg', r)}
       <div class="row" style="margin-top:14px">
@@ -641,19 +662,31 @@ function bindRegister() {
     document.getElementById('reg-' + id).oninput = e => { r[k] = e.target.value; showAmount(); };
   });
   document.getElementById('reg-location').onchange = e => { r.location = e.target.value; render(false); };
+  const weightInput = document.getElementById('reg-unit-weight');
+  const weightFields = document.getElementById('reg-weight-fields');
+  weightInput.oninput = e => { r.unit_weight = e.target.value; };
+  document.getElementById('reg-weight-enabled').onchange = e => {
+    r.weight_enabled = e.target.checked;
+    weightFields.hidden = !r.weight_enabled;
+    weightInput.disabled = !r.weight_enabled;
+    weightInput.required = r.weight_enabled;
+  };
   bindPicker('reg', r);
   showAmount();  // 再描画したあとも金額を出しておく
   const submit = async more => {
     if (!/^\d+$/.test(String(r.price).trim())) return toast('単価を0以上の整数（円）で入力してください', true);
+    if (r.weight_enabled && (String(r.unit_weight).trim() === '' || !Number.isFinite(Number(r.unit_weight)) || Number(r.unit_weight) <= 0))
+      return toast('1個当たりの重量を0より大きい数値（g）で入力してください', true);
     try {
       const res = await post('/api/parts', {
         part_id: r.id, name: r.name, location: r.location,
         stock: r.stock === '' ? 0 : Number(r.stock), reorder_point: r.reorder === '' ? 0 : Number(r.reorder),
         unit_price: Number(r.price),
-        departments: r.departments, employee_id: r.emp });
+        departments: r.departments, employee_id: r.emp, weight_enabled: r.weight_enabled,
+        unit_weight: r.weight_enabled ? Number(r.unit_weight) : null });
       toast(res.message);
       // 担当者は保持し、部品の入力項目だけ初期化
-      Object.assign(r, { id:'', name:'', location:'', stock:'0', reorder:'0', price:'0', departments:'' });
+      Object.assign(r, { id:'', name:'', location:'', stock:'0', reorder:'0', price:'0', departments:'', weight_enabled:false, unit_weight:'' });
       if (more) { render(false); return; }
       S.query = res.part.id;
       S.results = await api('/api/parts?q=' + encodeURIComponent(res.part.id));
@@ -670,7 +703,7 @@ function partsBody() {
   const list = S.allParts.filter(p => !f || p.id.toLowerCase().includes(f) || p.name.toLowerCase().includes(f));
   const ep = S.editPart, ef = S.editForm;
   const rows = list.map(p => `<tr class="clickable ${samePart(ep, p) ? 'row-sel' : ''}" data-id="${esc(p.id)}" data-loc="${esc(p.location)}">
-      <td>${esc(p.id)}</td><td>${esc(p.name)}</td><td>${esc(p.location)}</td><td>${p.stock}</td><td>${p.reorder_point}</td><td>${yen(p.unit_price)}</td></tr>`).join('');
+      <td>${esc(p.id)}</td><td>${esc(p.name)}${p.weight_enabled === true ? ' <span class="tag">重量</span>' : ''}</td><td>${esc(p.location)}</td><td>${p.stock}</td><td>${p.reorder_point}</td><td>${yen(p.unit_price)}</td></tr>`).join('');
   const form = ep ? `<div class="card pink"><h2>部品の編集</h2>
       <div class="card cream" style="font-size:18px">${esc(ep.id)}　保管場所 ${esc(ep.location)}　在庫 ${ep.stock}個</div>
       <p class="muted">品番と保管場所は直せません（変えるときは新しく登録し、古い方を削除します）。品名を直すと、同じ品番のほかの保管場所の品名も変わります。</p>
@@ -678,6 +711,12 @@ function partsBody() {
       <div class="row"><div style="flex:1"><label>発注点（必須）</label><input id="ed-reorder" type="number" min="0" step="1" value="${esc(ef.reorder)}"></div>
         <div style="flex:1"><label>最新単価（必須）</label><div class="unit"><input id="ed-price" type="number" min="0" step="1" value="${esc(ef.price)}"><span>円</span></div></div></div>
       <label>使用部署（任意）</label><input id="ed-departments" value="${esc(ef.departments)}">
+      <label style="display:flex;align-items:center;gap:8px;margin:14px 0 8px"><input type="checkbox" id="ed-weight-enabled" style="width:auto;margin:0" ${ef.weight_enabled ? 'checked' : ''}>重量管理を行う（はかりで量る部品。1つだけ）</label>
+      <div id="ed-weight-fields" ${ef.weight_enabled ? '' : 'hidden'}>
+        <label for="ed-unit-weight">1個当たりの重量（必須）</label>
+        <div class="unit"><input id="ed-unit-weight" type="number" min="0" step="any" placeholder="例: 2.5" value="${esc(ef.unit_weight)}" ${ef.weight_enabled ? '' : 'disabled'}><span>g</span></div>
+        <p class="muted">ほかの部品が重量管理になっていたら、そちらは外れます。</p>
+      </div>
       <label>担当者（必須）</label>${empPicker('ed', S.adminPick)}
       <div class="row" style="margin-top:14px">
         <button class="btn green" id="btn-ed-save" style="flex:2">変更を保存</button>
@@ -696,7 +735,8 @@ function bindParts() {
   document.querySelectorAll('tr[data-loc]').forEach(tr => tr.onclick = () => {
     const p = S.allParts.find(x => x.id === tr.dataset.id && x.location === tr.dataset.loc);
     S.editPart = p;
-    S.editForm = { name: p.name, reorder: String(p.reorder_point), price: p.unit_price == null ? '' : String(p.unit_price), departments: p.departments || '' };
+    S.editForm = { name: p.name, reorder: String(p.reorder_point), price: p.unit_price == null ? '' : String(p.unit_price), departments: p.departments || '',
+      weight_enabled: p.weight_enabled === true, unit_weight: p.unit_weight == null ? '' : String(p.unit_weight) };
     render(false);
   });
   const p = S.editPart, ef = S.editForm;
@@ -704,13 +744,22 @@ function bindParts() {
   [['name', 'name'], ['reorder', 'reorder'], ['price', 'price'], ['departments', 'departments']].forEach(([k, id]) => {
     document.getElementById('ed-' + id).oninput = e => { ef[k] = e.target.value; };
   });
+  const edWeight = document.getElementById('ed-unit-weight');
+  edWeight.oninput = e => { ef.unit_weight = e.target.value; };
+  document.getElementById('ed-weight-enabled').onchange = e => {
+    ef.weight_enabled = e.target.checked;
+    document.getElementById('ed-weight-fields').hidden = !ef.weight_enabled;
+    edWeight.disabled = !ef.weight_enabled;
+  };
   bindPicker('ed', S.adminPick);
   const reload = async () => { S.allParts = await api('/api/parts?q='); S.editPart = null; render(false); };
   document.getElementById('btn-ed-save').onclick = async () => {
     if (!S.adminPick.emp) return toast('担当者を選んでください', true);
+    if (ef.weight_enabled && !(Number(ef.unit_weight) > 0)) return toast('1個当たりの重量を0より大きい数値（g）で入力してください', true);
     try {
       const r = await post('/api/parts/update', { part_id: p.id, location: p.location, name: ef.name,
-        reorder_point: ef.reorder, unit_price: ef.price, departments: ef.departments, employee_id: S.adminPick.emp });
+        reorder_point: ef.reorder, unit_price: ef.price, departments: ef.departments, employee_id: S.adminPick.emp,
+        weight_enabled: ef.weight_enabled, unit_weight: ef.unit_weight === '' ? null : Number(ef.unit_weight) });
       toast(r.message); await reload();
     } catch (e) { toast(e.message, true); }
   };
