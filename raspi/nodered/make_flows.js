@@ -1086,7 +1086,7 @@ return msg;`),
   chain(z, 40, [comment("MQTT: degimonoTeamD/weight（中身は重量 g の数値だけ）→ degimonoTeamD/weight/status",
     "重量管理の部品は管理画面の部品編集（または部品登録）で1つだけ選ぶ。\n" +
     "届いた重量と時刻を部品に記録し、計算上の個数（重量 ÷ 1個当たりの重量、四捨五入）を返す。在庫数と履歴は変えない。\n" +
-    "計算上の個数が発注点以下になったら、degimonoTeamD/alert に出庫のときと同じ形の通知を1回だけ出す。\n" +
+    "計算上の個数が発注点以下になったら、degimonoTeamD/inventory/alert に出庫のときと同じ形の通知を1回だけ出す（出庫からの通知は degimonoTeamD/alert）。\n" +
     "個数が発注点より上に戻ると、次に切ったときにまた出す（weight_alerted で覚える）。保持メッセージは記録しない。")]);
 
   const [, , judge] = chain(z, 100, [
@@ -1124,7 +1124,7 @@ const waiting = db.orders.filter(o => o.part_id === p.id && o.location === p.loc
     .sort((a, b) => a.id - b.id)[0];
 const due = !waiting ? "" : (waiting.expected_date ? waiting.expected_date.slice(5).replace("-", "/") : "未定");
 const alert = RED.util.cloneMessage(msg);
-alert.topic = "degimonoTeamD/alert";
+alert.topic = "degimonoTeamD/inventory/alert";
 alert.payload = {
     part_id: p.id, location: p.location, part_name: p.name, stock: count, reorder_point: p.reorder_point,
     ordered: !!waiting, source: "weight",
