@@ -56,12 +56,6 @@ API の一覧と受け取るもの・返すものは `自作用の方針.md` の
 
 ## MQTT
 
-| トピック | 向き | 中身 |
-|---|---|---|
-| `degimonoTeamD/checkout` | M5 → Node-RED | 出庫。`{part_id, quantity, emp_id（社員名。社員IDでもよい）, dept_id（部署名）}` |
-| `degimonoTeamD/status` | Node-RED → M5 | 出庫の結果 |
-| `degimonoTeamD/alert` | Node-RED → M5 | 発注点以下の通知。`text` を M5 の画面にそのまま出す |
-| `degimonoTeamD/weight` | はかりの M5 → Node-RED | 重量（g）の数値だけ |
-| `degimonoTeamD/weight/status` | Node-RED → はかりの M5 | 重量の記録結果（計算上の個数 `count` つき） |
+トピックと中身は `docs/M5通信仕様.md` にまとめてある（出庫 `degimonoTeamD/checkout`、結果 `degimonoTeamD/status/<device_id>`、発注点以下の通知 `degimonoTeamD/alert`、重量 `degimonoTeamD/weight`）。
 
 ブローカーは公開の `broker.emqx.io:1883`（デモ用。認証なし）。
