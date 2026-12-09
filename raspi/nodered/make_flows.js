@@ -1083,19 +1083,19 @@ return msg;`),
 {
   const z = tab("重量管理（完成品）", "はかりの M5 から定期的に届く重量を、重量管理の部品（1つだけ）に記録する。在庫数と履歴は変えない。");
 
-  chain(z, 40, [comment("MQTT: degimonoTeamD/weight（中身は重量 g の数値だけ）→ degimonoTeamD/weight/status",
+  chain(z, 40, [comment("MQTT: degimonoTeamD/inventory/weight（中身は重量 g の数値だけ）→ degimonoTeamD/inventory/weight/status",
     "重量管理の部品は管理画面の部品編集（または部品登録）で1つだけ選ぶ。\n" +
     "届いた重量と時刻を部品に記録し、計算上の個数（重量 ÷ 1個当たりの重量、四捨五入）を返す。在庫数と履歴は変えない。\n" +
     "計算上の個数が発注点以下になったら、degimonoTeamD/inventory/alert に出庫のときと同じ形の通知を1回だけ出す（出庫からの通知は degimonoTeamD/alert）。\n" +
     "個数が発注点より上に戻ると、次に切ったときにまた出す（weight_alerted で覚える）。保持メッセージは記録しない。")]);
 
   const [, , judge] = chain(z, 100, [
-    { type: "mqtt in", name: "M5 から重量を受け取る", topic: "degimonoTeamD/weight", qos: "1", datatype: "utf8",
+    { type: "mqtt in", name: "M5 から重量を受け取る", topic: "degimonoTeamD/inventory/weight", qos: "1", datatype: "utf8",
       broker: BROKER_ID, nl: false, rap: false, rh: 2, inputs: 0 },
     readDb(),
     fn("重量を記録する", `const db = msg.db;
 const reply = (status, message, extra = {}) => {
-    msg.topic = "degimonoTeamD/weight/status";
+    msg.topic = "degimonoTeamD/inventory/weight/status";
     msg.payload = { status, message, ...extra };
     return [msg, null];
 };

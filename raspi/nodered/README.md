@@ -45,7 +45,7 @@ API の一覧と受け取るもの・返すものは `自作用の方針.md` の
 | 登録API（完成品） | 部品登録・発注・入庫・あとから単価（POST）。入力を確かめ、だめなら理由を 400/404/409 で返す |
 | 管理API（完成品） | 部品の編集・削除、社員の追加・編集・削除（POST） |
 | 出庫（完成品） | HTTP（`/api/checkout`）と MQTT（`degimonoTeamD/checkout`）の出庫を同じ流れで処理し、返し先を分ける。発注点以下なら `degimonoTeamD/alert`（MQTT）と `/ws/alert`（WebSocket、ダミー画面用）に通知を送る |
-| 重量管理（完成品） | はかりの M5 から `degimonoTeamD/weight` で届く重量を、重量管理の部品（1つだけ）に記録して `degimonoTeamD/weight/status` に返す。計算上の個数が発注点以下になったら `degimonoTeamD/inventory/alert` に1回通知する。在庫数と履歴は変えない |
+| 重量管理（完成品） | はかりの M5 から `degimonoTeamD/inventory/weight` で届く重量を、重量管理の部品（1つだけ）に記録して `degimonoTeamD/inventory/weight/status` に返す。計算上の個数が発注点以下になったら `degimonoTeamD/inventory/alert` に1回通知する。在庫数と履歴は変えない |
 
 ## ノードの分け方
 
@@ -56,6 +56,6 @@ API の一覧と受け取るもの・返すものは `自作用の方針.md` の
 
 ## MQTT
 
-トピックと中身は `docs/M5通信仕様.md` にまとめてある（出庫 `degimonoTeamD/checkout`、結果 `degimonoTeamD/status/<device_id>`、発注点以下の通知 `degimonoTeamD/alert`（重量からは `degimonoTeamD/inventory/alert`）、重量 `degimonoTeamD/weight`）。
+トピックと中身は `docs/M5通信仕様.md` にまとめてある（出庫 `degimonoTeamD/checkout`、結果 `degimonoTeamD/status/<device_id>`、発注点以下の通知 `degimonoTeamD/alert`（重量からは `degimonoTeamD/inventory/alert`）、重量 `degimonoTeamD/inventory/weight`）。
 
 ブローカーは公開の `broker.emqx.io:1883`（デモ用。認証なし）。
