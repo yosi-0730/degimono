@@ -4,7 +4,7 @@ QRは種類ごとに別々に作る（社員・部署・部品・個数）。中
 項目名は 社員名 / 部署名 / 品番 / 個数 の4つ（社員IDは入れない）。
     社員   社員名,山田太郎
     部署   部署名,製造部
-    部品   品番,AB-1234
+    部品   品番,AB-1234,A（3番目は保管場所。同じ品番が複数の場所にあるので必ず入れる）
     個数   個数,5
 
 ■ 1件だけ作る
@@ -16,13 +16,21 @@ QRは種類ごとに別々に作る（社員・部署・部品・個数）。中
 
 ■ HTML一覧（QRの下に中身の文字列つき。qr_output\\html\\ に出力）
     python qr_generator.py --html
+
+■ ラズパイに登録されている部品の品番QR（品番,<品番>,<保管場所>）をまとめて作る
+    python qr_generator.py --parts
+    python qr_generator.py --parts --api http://<ラズパイIP>:1880/api/parts
+    （qr_output の html フォルダに parts_<月-日>.html を出力。A4で印刷して切り取る）
 """
 import argparse
 import ast
 import base64
 import html
 import io
+import json
 import os
+import urllib.request
+from datetime import date
 
 import qrcode
 from qrcode.constants import ERROR_CORRECT_M
@@ -186,6 +194,40 @@ def generate_html(out_dir, size=10):
     return written
 
 
+# ---- ラズパイの部品から品番QR ----
+DEFAULT_PARTS_API = "http://192.168.50.2:1880/api/parts"
+
+
+def fetch_parts(api_url):
+    """ラズパイの /api/parts から (品番, 部品名, 保管場所) を重複なしで返す"""
+    with urllib.request.urlopen(api_url, timeout=10) as r:
+        parts = json.load(r)
+    seen, rows = set(), []
+    for p in parts:
+        key = (p["id"], p.get("location") or "")
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append((p["id"], p.get("name", ""), key[1]))
+    return sorted(rows)
+
+
+def part_payload(part_id, location):
+    """M5 は「品番,<品番>,<保管場所>」の3番目を保管場所として読む"""
+    return build_payload(part_id, "品番") + (f"{SEP}{location}" if location else "")
+
+
+def generate_parts_html(out_dir, api_url, size=10):
+    rows = fetch_parts(api_url)
+    cards = [_card_html(part_payload(pid, loc), size, f"{name}（{loc}）" if loc else name)
+             for pid, name, loc in rows]
+    today = date.today()
+    path = os.path.join(out_dir, f"parts_{today:%m-%d}.html")
+    write_html(path, f"品番QR（{today.month}月{today.day}日版）",
+               [_section_html(f"部品（{len(rows)}件）", cards)])
+    return path, rows
+
+
 def main():
     p = argparse.ArgumentParser(description="QRコードを画像として生成します")
     p.add_argument("value", nargs="?", help="QRにする値（例: 山田太郎）")
@@ -194,10 +236,18 @@ def main():
     p.add_argument("--demo", action="store_true", help="app.py のデモデータから一括生成")
     p.add_argument("--html", action="store_true",
                    help="デモデータからHTML一覧（最小セット・種類ごと）を生成")
+    p.add_argument("--parts", action="store_true",
+                   help="ラズパイに登録されている部品の品番QR（保管場所つき）をHTMLで生成")
+    p.add_argument("--api", default=DEFAULT_PARTS_API, help="--parts で部品を読む API の URL")
     p.add_argument("--out-dir", default=os.path.join(BASE_DIR, "qr_output"),
                    help="--demo の出力先フォルダ")
     p.add_argument("--size", type=int, default=10, help="1マスのピクセル数")
     a = p.parse_args()
+
+    if a.parts:
+        path, rows = generate_parts_html(os.path.join(a.out_dir, "html"), a.api, a.size)
+        print(f"{len(rows)}件の品番QRを生成しました: {path}")
+        return
 
     if a.html:
         for path in generate_html(os.path.join(a.out_dir, "html")):
