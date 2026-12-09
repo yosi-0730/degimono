@@ -43,7 +43,7 @@ raspi/                     ラズパイで動かすもの
   docker-compose.yml       Mosquitto（試験用の MQTT ブローカー）
   mosquitto/               Mosquitto の設定
 m5/                        M5StickC で動かすもの
-  checkout/                出庫プログラム（UIFlow2。m5stick_checkout.m5f2 が最新）
+  checkout/                出庫プログラム（UIFlow2）。名前は「種類_月-日.m5f2」で、日付がいちばん新しいものが最新
   font/                    自作フォント用の文字一覧
   samples/                 Arduino のサンプル（出庫の送信、通知の表示）
 tools/                     QR コードの HTML を作るスクリプト（出力は tools/qr_output/）

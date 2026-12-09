@@ -14,7 +14,5 @@ docs/*.png
 /*.png
 /*.docx
 
-# M5 の元のプログラムやダウンロードした控え（公開するのは m5/checkout/m5stick_checkout.m5f2）
-m5/**/*(*).m5f2
-m5/**/ダウンロード版_*/
-m5/font/font_chars_test.txt
+# M5 のチームの元のプログラムやダウンロードした控え（公開しない）
+m5/**/local/
