@@ -1,6 +1,6 @@
 # 在庫管理システム（Node-RED）
 
-在庫管理システムの本体。画面（`../index.html`、`../m5_dummy.html`）と API、MQTT の出庫受付を Node-RED のフローで動かす。データは Node-RED のグローバルコンテキスト `degimono` に持ち、DB は使わない。
+在庫管理システムの本体。画面（`../web/index.html`、`../web/m5_dummy.html`）と API、MQTT の出庫受付を Node-RED のフローで動かす。データは Node-RED のグローバルコンテキスト `degimono` に持ち、DB は使わない。
 
 ラズパイへの構築・運用は `../docs/ラズパイ運用手順書.md`、自分で作り直すときの方針は `自作用の方針.md` にある。
 

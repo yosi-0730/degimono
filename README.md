@@ -4,13 +4,13 @@
 
 - 仕様: `docs/仕様書.md`（第6章が最新方針）
 - ラズパイの構築・運用: `docs/ラズパイ運用手順書.md`
-- フローの中身: `nodered/README.md`
+- フローの中身: `raspi/nodered/README.md`
 
 ## 構成
 
 | 部分 | 内容 |
 |---|---|
-| 画面・API | Node-RED（ポート1880）。フローは `nodered/make_flows.js` で作る |
+| 画面・API | Node-RED（ポート1880）。フローは `raspi/nodered/make_flows.js` で作る |
 | データ | Node-RED のグローバルコンテキスト（ファイルに保存。DB は使わない） |
 | MQTT ブローカー | 公開ブローカー `broker.emqx.io:1883`（デモ用。ラズパイの Mosquitto も試験用に残している） |
 | M5StickC | QR を読んで出庫を MQTT で送る。発注点以下の通知を受けて表示する |
@@ -27,7 +27,7 @@
 
 ## 開発の流れ
 
-`index.html`、`m5_dummy.html`、`nodered/make_flows.js` を直したら、`nodered` フォルダで次を実行する。
+`raspi/web/index.html`、`raspi/web/m5_dummy.html`、`raspi/nodered/make_flows.js` を直したら、`raspi/nodered` フォルダで次を実行する。
 
 ```bash
 node make_flows.js     # flows.json を作る
@@ -37,15 +37,17 @@ node deploy.js         # ラズパイの Node-RED に入れる
 ## ファイル構成
 
 ```text
-index.html               Web画面（入出庫管理／発注管理一覧）
-m5_dummy.html            M5StickC のダミー画面
-nodered/                 Node-RED のフロー（make_flows.js が正）と deploy.js
-m5/                      M5StickC の出庫プログラム（UIFlow2）と、自作フォント用の文字一覧
-m5stickc_mqtt_sample.ino M5StickC のサンプル（出庫の送信、通知の表示）
-docker-compose.yml       Mosquitto（MQTT ブローカー）
-mosquitto/               Mosquitto の設定
-qr_generator.py          QR コードの HTML を作るスクリプト（出力は qr_output/）
-docs/                    仕様書、運用手順書、作業記録
+raspi/                     ラズパイで動かすもの
+  nodered/                 Node-RED のフロー（make_flows.js が正）と deploy.js
+  web/                     画面（index.html: 入出庫管理・発注管理、m5_dummy.html: M5StickC のダミー画面）
+  docker-compose.yml       Mosquitto（試験用の MQTT ブローカー）
+  mosquitto/               Mosquitto の設定
+m5/                        M5StickC で動かすもの
+  checkout/                出庫プログラム（UIFlow2。m5stick_checkout.m5f2 が最新）
+  font/                    自作フォント用の文字一覧
+  samples/                 Arduino のサンプル（出庫の送信、通知の表示）
+tools/                     QR コードの HTML を作るスクリプト（出力は tools/qr_output/）
+docs/                      仕様書、運用手順書、作業記録
 ```
 
 ## これまでの経緯
