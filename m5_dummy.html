@@ -32,7 +32,7 @@
     <h3>部署QR</h3><div class="qr" id="qr-dept"></div>
     <h3>部品QR</h3><div class="qr" id="qr-item"></div>
     <h3>個数QR</h3><div class="qr" id="qr-qty"></div>
-    <p class="note">※ 出庫は <code>POST /api/checkout</code> を直接呼びます。発注点以下の通知は、実機が <code>TeamD/alert</code>（MQTT）で受けるものと同じ文を WebSocket（<code>/ws/alert</code>）で受けて表示します。<span id="ws-state"></span></p>
+    <p class="note">※ 出庫は <code>POST /api/checkout</code> を直接呼びます。発注点以下の通知は、実機が <code>degimonoTeamD/alert</code>（MQTT）で受けるものと同じ文を WebSocket（<code>/ws/alert</code>）で受けて表示します。<span id="ws-state"></span></p>
   </div>
 </div>
 <script>
@@ -56,7 +56,7 @@ function reset(message, c, ms = 4000) { step = 'USER'; data = {}; msg = message 
   clearTimeout(clearTimer);
   if (msg) clearTimer = setTimeout(() => { msg = ''; cls = ''; draw(); }, ms); }
 
-// 発注点以下の通知（実機の TeamD/alert と同じ中身）を WebSocket で受ける。
+// 発注点以下の通知（実機の degimonoTeamD/alert と同じ中身）を WebSocket で受ける。
 // つながらないときは、出庫の応答の alert で代わりに表示する
 let wsOk = false;
 function connectAlert() {

@@ -899,15 +899,15 @@ return msg;`),
 {
   const z = tab("出庫（完成品）", "M5StickC からの出庫。HTTP と MQTT のどちらから来ても同じ流れで処理し、最後に返し先を分ける。");
 
-  chain(z, 40, [comment("HTTP: POST /api/checkout（M5ダミー画面から）／ MQTT: TeamD/checkout → TeamD/status",
+  chain(z, 40, [comment("HTTP: POST /api/checkout（M5ダミー画面から）／ MQTT: degimonoTeamD/checkout → degimonoTeamD/status",
     "項目は part_id, quantity, emp_id（社員名か社員ID）, dept_id（部署名）。任意で location（保管場所）と device_id（M5 の台の名前）。\n" +
     "品番QRに保管場所を付けた形（品番,AB-1234,B）に備えて、part_id が \"AB-1234,B\" なら , の後ろを保管場所として読む。\n" +
     "同じ品番が複数の保管場所にあるのに保管場所がないときは、どれから減らすか決められないので出庫しない。\n" +
-    "device_id があれば、結果は TeamD/status/<device_id> に返す（なければ TeamD/status）。発注点以下の知らせ TeamD/alert は全台に出す。")]);
+    "device_id があれば、結果は degimonoTeamD/status/<device_id> に返す（なければ degimonoTeamD/status）。発注点以下の知らせ degimonoTeamD/alert は全台に出す。")]);
 
   const BROKER_ID = nid();
   nodes.push({
-    id: BROKER_ID, type: "mqtt-broker", name: "ラズパイのMosquitto（完成品）", broker: "localhost", port: "1883",
+    id: BROKER_ID, type: "mqtt-broker", name: "公開ブローカー broker.emqx.io（完成品）", broker: "broker.emqx.io", port: "1883",
     clientid: "", autoConnect: true, usetls: false, protocolVersion: "4", keepalive: "60", cleansession: true,
     autoUnsubscribe: true, birthTopic: "", birthQos: "0", birthPayload: "", birthMsg: {},
     closeTopic: "", closeQos: "0", closePayload: "", closeMsg: {},
@@ -916,7 +916,7 @@ return msg;`),
 
   // 受け口（HTTP と MQTT）→ 出庫の値を読む
   const [h] = chain(z, 140, [httpIn("post", "/api/checkout")]);
-  const [m] = chain(z, 200, [{ type: "mqtt in", name: "", topic: "TeamD/checkout", qos: "0", datatype: "json",
+  const [m] = chain(z, 200, [{ type: "mqtt in", name: "", topic: "degimonoTeamD/checkout", qos: "0", datatype: "json",
     broker: BROKER_ID, nl: false, rap: true, rh: 0, inputs: 0 }]);
   const [read, , , judge] = chain(z, 170, [
     fn("出庫の値を読む", `const d = msg.payload;
@@ -996,15 +996,15 @@ return msg;`),
   const [where] = chain(z, 240, [sw("返し先は？", "res", [{ t: "nnull" }, otherwise])], 120 + 10 * X);
   const [resHttp] = chain(z, 220, [httpRes()], 120 + 11 * X);
   const [toMqtt, mqttOut] = chain(z, 280, [
-    change("MQTTの宛先", [set("topic", `$boolean(data.device_id) ? "TeamD/status/" & data.device_id : "TeamD/status"`, "jsonata")]),
+    change("MQTTの宛先", [set("topic", `$boolean(data.device_id) ? "degimonoTeamD/status/" & data.device_id : "degimonoTeamD/status"`, "jsonata")]),
     { type: "mqtt out", name: "", topic: "", qos: "", retain: "", respTopic: "", contentType: "",
       userProps: "", correl: "", expiry: "", broker: BROKER_ID },
   ], 120 + 11 * X);
   for (const n of [ok[ok.length - 1], badInput, noEmployee, manyPlaces, noPart, short]) n.wires = [[where.id]];
   where.wires = [[resHttp.id], [toMqtt.id]];
 
-  // 発注点以下になったら、M5 に表示する文を TeamD/alert に送る（HTTP・MQTT どちらの出庫でも）
-  chain(z, 500, [comment("発注点以下の通知: 出庫後の在庫が発注点以下なら TeamD/alert と WebSocket /ws/alert に表示用の文を送る",
+  // 発注点以下になったら、M5 に表示する文を degimonoTeamD/alert に送る（HTTP・MQTT どちらの出庫でも）
+  chain(z, 500, [comment("発注点以下の通知: 出庫後の在庫が発注点以下なら degimonoTeamD/alert と WebSocket /ws/alert に表示用の文を送る",
     "text を M5 の画面にそのまま出す（行は \\n で区切る）。\n" +
     "すでに入荷待ちの発注があるときは「発注してください」ではなく入荷予定日を出す。\n" +
     "WebSocket はブラウザの M5 ダミー画面（/m5-dummy）用。")], 120 + 5 * X);
@@ -1032,7 +1032,7 @@ msg.payload = {
     ].join("\\n"),
 };
 return msg;`),
-    change("宛先", [set("topic", "TeamD/alert")]),
+    change("宛先", [set("topic", "degimonoTeamD/alert")]),
     { type: "mqtt out", name: "", topic: "", qos: "1", retain: "false", respTopic: "", contentType: "",
       userProps: "", correl: "", expiry: "", broker: BROKER_ID },
   ], 120 + 5 * X);

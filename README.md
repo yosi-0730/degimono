@@ -12,7 +12,7 @@
 |---|---|
 | 画面・API | Node-RED（ポート1880）。フローは `nodered/make_flows.js` で作る |
 | データ | Node-RED のグローバルコンテキスト（ファイルに保存。DB は使わない） |
-| MQTT ブローカー | Mosquitto（ポート1883、Docker） |
+| MQTT ブローカー | 公開ブローカー `broker.emqx.io:1883`（デモ用。ラズパイの Mosquitto も試験用に残している） |
 | M5StickC | QR を読んで出庫を MQTT で送る。発注点以下の通知を受けて表示する |
 
 ## 画面

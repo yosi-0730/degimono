@@ -6,8 +6,8 @@
  * - PubSubClient (by Nick O'Leary)
  * - ArduinoJson (by Benoit Blanchon) v6
  *
- * ボタンA（正面ボタン）を押すと出庫データ (JSON) を TeamD/checkout に Publish します。
- * TeamD/alert を購読し、発注点以下の通知が来たら text をそのまま画面に表示します。
+ * ボタンA（正面ボタン）を押すと出庫データ (JSON) を degimonoTeamD/checkout に Publish します。
+ * degimonoTeamD/alert を購読し、発注点以下の通知が来たら text をそのまま画面に表示します。
  */
 
 #include <M5Unified.h>
@@ -22,8 +22,8 @@ const char* password    = "YOUR_WIFI_PASSWORD";
 // ラズパイのIPアドレスとMQTT設定
 const char* mqtt_server = "192.168.x.xxx"; // ラズパイのIPアドレス
 const int   mqtt_port   = 1883;
-const char* mqtt_topic  = "TeamD/checkout";
-const char* alert_topic = "TeamD/alert";   // 発注点以下の通知（Node-RED から届く）
+const char* mqtt_topic  = "degimonoTeamD/checkout";
+const char* alert_topic = "degimonoTeamD/alert";   // 発注点以下の通知（Node-RED から届く）
 
 WiFiClient espClient;
 PubSubClient client(espClient);

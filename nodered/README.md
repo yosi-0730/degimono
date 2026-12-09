@@ -44,7 +44,7 @@ API の一覧と受け取るもの・返すものは `自作用の方針.md` の
 | 参照API（完成品） | 従業員・保管場所・部品・発注一覧・履歴・CSV（GET） |
 | 登録API（完成品） | 部品登録・発注・入庫・あとから単価（POST）。入力を確かめ、だめなら理由を 400/404/409 で返す |
 | 管理API（完成品） | 部品の編集・削除、社員の追加・編集・削除（POST） |
-| 出庫（完成品） | HTTP（`/api/checkout`）と MQTT（`TeamD/checkout`）の出庫を同じ流れで処理し、返し先を分ける。発注点以下なら `TeamD/alert`（MQTT）と `/ws/alert`（WebSocket、ダミー画面用）に通知を送る |
+| 出庫（完成品） | HTTP（`/api/checkout`）と MQTT（`degimonoTeamD/checkout`）の出庫を同じ流れで処理し、返し先を分ける。発注点以下なら `degimonoTeamD/alert`（MQTT）と `/ws/alert`（WebSocket、ダミー画面用）に通知を送る |
 
 ## ノードの分け方
 
@@ -57,8 +57,8 @@ API の一覧と受け取るもの・返すものは `自作用の方針.md` の
 
 | トピック | 向き | 中身 |
 |---|---|---|
-| `TeamD/checkout` | M5 → Node-RED | 出庫。`{part_id, quantity, emp_id（社員名。社員IDでもよい）, dept_id（部署名）}` |
-| `TeamD/status` | Node-RED → M5 | 出庫の結果 |
-| `TeamD/alert` | Node-RED → M5 | 発注点以下の通知。`text` を M5 の画面にそのまま出す |
+| `degimonoTeamD/checkout` | M5 → Node-RED | 出庫。`{part_id, quantity, emp_id（社員名。社員IDでもよい）, dept_id（部署名）}` |
+| `degimonoTeamD/status` | Node-RED → M5 | 出庫の結果 |
+| `degimonoTeamD/alert` | Node-RED → M5 | 発注点以下の通知。`text` を M5 の画面にそのまま出す |
 
 ブローカーは `localhost:1883`（ラズパイの Docker の Mosquitto）。
